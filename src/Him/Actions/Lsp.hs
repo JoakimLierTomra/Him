@@ -39,9 +39,7 @@ import Him.Ex (ExArgs (..), ExCommand (..))
 import Him.Mode (Mode (..))
 import Him.Config (Plugin (..), plugin)
 import Him.Picker (PickTarget (..), Picker (..), PickerSource (..), newPicker, pickerItem)
-import Him.Position (Pos (..))
 import Him.Lsp.Edit
-import Him.Selection (Range (..), primary, rangeHead)
 import Him.Actions.Lsp.Core
 import Him.Actions.Lsp.Navigation
 import Him.Actions.Lsp.Edits
@@ -164,12 +162,11 @@ actions =
         then info "no diagnostics"
         else openPicker (newPicker "diagnostics" items)
   , simple "completion" GLsp "Ask the language server to complete the word at the cursor" requestCompletion
-  , simple "completion_next" GLsp "Select the next completion" (moveCompletion 1)
-  , simple "completion_previous" GLsp "Select the previous completion" (moveCompletion (-1))
-  , simple "completion_accept" GLsp "Insert the selected completion" acceptCompletion
-  , simple "completion_cancel" GLsp "Close the completion menu and leave insert mode" $ do
+  , simple "completion_next" GLsp "Select the next completion and put it in the text" (moveCompletion 1)
+  , simple "completion_previous" GLsp "Select the previous completion and put it in the text" (moveCompletion (-1))
+  , simple "completion_accept" GLsp "Insert the selected completion (with none selected, break the line)" acceptCompletion
+  , simple "completion_cancel" GLsp "Close the completion menu" $
       modify' (\e -> e {edCompletion = Nothing})
-      setMode Normal
   , simple "goto_next_diagnostic" GLsp "Go to the next diagnostic" (jumpDiagnostic True)
   , simple "goto_prev_diagnostic" GLsp "Go to the previous diagnostic" (jumpDiagnostic False)
   , simple "goto_first_diagnostic" GLsp "Go to the first diagnostic of the file" (jumpDiagnosticEnd True)
@@ -242,11 +239,10 @@ answered pending value = case pending of
   PendingLocations title -> goToLocations title (parseLocations value)
   PendingCompletion doc _ start -> do
     ed <- get
-    let Pos l c = rangeHead (primary (docSelection (edDoc ed)))
-        items = parseCompletion value
+    let items = parseCompletion value
     -- Still typing that word in that document?
-    if docId (edDoc ed) == doc && edMode ed == Insert && l == fst start && c >= snd start && not (null items)
-      then showCompletion (Completion doc start items [] 0)
+    if docId (edDoc ed) == doc && edMode ed == Insert && maybe False (T.all isWordChar) (typedSince start ed) && not (null items)
+      then showCompletion (Completion doc start items [] Nothing (0, ""))
       else pure ()
   PendingRename -> case parseWorkspaceEdit value of
     [] -> info "nothing to rename"

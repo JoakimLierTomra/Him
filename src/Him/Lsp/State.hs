@@ -100,15 +100,17 @@ data LspState = LspState
   -- ^ By request id.
   , lsDiagnostics :: !(Map FilePath [Diagnostic])
   -- ^ By absolute path, as the servers last published them.
-  , lsAutoVersion :: !Int
-  -- ^ The document version last looked at for automatic completion.
+  , lsTyped :: !(Int, Int, Int, Int, Int)
+  -- ^ The current document, its version, the cursor's line and column and
+  -- that line's length, as last looked at: automatic completion starts
+  -- when one character was typed since, as in Helix.
   , lsSignatureVersion :: !Int
   -- ^ The same, for signature help.
   }
   deriving stock (Eq, Show)
 
 emptyLsp :: LspState
-emptyLsp = LspState Map.empty IntMap.empty Map.empty (-1) (-1)
+emptyLsp = LspState Map.empty IntMap.empty Map.empty (-1, -1, 0, 0, 0) (-1)
 
 -- | The completion menu in insert mode.
 data Completion = Completion
@@ -119,7 +121,11 @@ data Completion = Completion
   -- ^ All the server offered.
   , cmShown :: ![CompletionItem]
   -- ^ Those matching what is typed now, best first.
-  , cmSelected :: !Int
+  , cmSelected :: !(Maybe Int)
+  -- ^ None until @tab@ picks one, which is then in the text, as in Helix.
+  , cmSeen :: !(Int, Text)
+  -- ^ The document version and the text from 'cmStart' to the cursor when
+  -- last looked at, to tell typing from other keys.
   }
   deriving stock (Eq, Show)
 

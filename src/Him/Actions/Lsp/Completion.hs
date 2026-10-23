@@ -3,6 +3,7 @@
 module Him.Actions.Lsp.Completion
   ( signatureLines
   , wordBeforeCursor
+  , typedSince
   , requestCompletion
   , showCompletion
   , filterCompletion
@@ -34,6 +35,7 @@ import Him.Mode (Mode (..))
 import Him.Picker (fuzzyScore)
 import Him.Position (Pos (..))
 import Him.Lsp.Edit
+import Him.Edit (insertNewline)
 import Him.Selection (Range (..), mapRanges, point, primary, rangeHead)
 import Him.Actions.Lsp.Core
 
@@ -67,22 +69,26 @@ requestCompletion = do
       d = edDoc ed
   ask (PendingCompletion (docId d) (docVersion d) start) "textDocument/completion" []
 
--- | Show the menu filtered by what is typed now; closed when nothing
--- matches.
+-- | The text from where the completed word starts to the cursor, while the
+-- cursor is on that line and not before it.
+typedSince :: (Int, Int) -> Editor -> Maybe Text
+typedSince (sl, sc) ed =
+  let d = edDoc ed
+      Pos l col = rangeHead (primary (docSelection d))
+   in if l /= sl || col < sc then Nothing else Just (T.take (col - sc) (T.drop sc (Buffer.lineAt l (docBuffer d))))
+
+-- | Show the menu filtered by what is typed now, nothing selected; closed
+-- when nothing matches.
 showCompletion :: Completion -> EditorM ()
 showCompletion c = do
   ed <- get
-  let d = edDoc ed
-      Pos l col = rangeHead (primary (docSelection d))
-      (sl, sc) = cmStart c
-      typed = T.take (col - sc) (T.drop sc (Buffer.lineAt l (docBuffer d)))
-      shown = take 100 (filterCompletion typed (cmItems c))
   modify' $ \e ->
     e
-      { edCompletion =
-          if l /= sl || col < sc || null shown
-            then Nothing
-            else Just c {cmShown = shown, cmSelected = min (cmSelected c) (length shown - 1)}
+      { edCompletion = case typedSince (cmStart c) ed of
+          Just typed
+            | shown@(_ : _) <- take 100 (filterCompletion typed (cmItems c)) ->
+                Just c {cmShown = shown, cmSelected = Nothing, cmSeen = (docVersion (edDoc ed), typed)}
+          _ -> Nothing
       }
 
 -- | Items matching the typed text (fuzzy, on the filter text), best
@@ -94,37 +100,59 @@ filterCompletion typed items
       map snd . sortOn fst $
         [((score, ciSort i), i) | i <- items, Just score <- [fuzzyScore typed (ciFilter i)]]
 
+-- | Select the next item (the previous with a negative step; from none,
+-- the first or the last) and put it in the text in place of what was
+-- typed, as Helix does. Typing on keeps it; @ret@ adds its imports.
 moveCompletion :: Int -> EditorM ()
-moveCompletion n = modify' $ \e ->
-  e {edCompletion = (\c -> c {cmSelected = (cmSelected c + n) `mod` max 1 (length (cmShown c))}) <$> edCompletion e}
+moveCompletion n =
+  gets edCompletion >>= \case
+    Just c | not (null (cmShown c)) -> do
+      let count = length (cmShown c)
+          i = case cmSelected c of
+            Nothing -> if n > 0 then 0 else count - 1
+            Just j -> (j + n) `mod` count
+      replaceTyped c (ciInsert (cmShown c !! i))
+      ed <- get
+      modify' (\e -> e {edCompletion = Just c {cmSelected = Just i, cmSeen = (docVersion (edDoc ed), fromMaybe "" (typedSince (cmStart c) ed))}})
+    _ -> pure ()
 
--- | Replace the typed word (at every cursor) with the selected item.
+-- | Replace what was typed since the word's start, at every cursor.
+replaceTyped :: Completion -> Text -> EditorM ()
+replaceTyped c text = do
+  ed <- get
+  let Pos _ col = rangeHead (primary (docSelection (edDoc ed)))
+      typedLength = col - snd (cmStart c)
+  edit $ \b r ->
+    let Pos hl hc = rangeHead r
+        from = Pos hl (max 0 (hc - typedLength))
+        (b', end) = Buffer.insertText from text (Buffer.deleteRange from (Pos hl hc) b)
+     in (b', point end)
+  -- An insertion, not typing: it must not open the menu again.
+  markTyped
+
+-- | Insert the selected item, with its imports. With none selected the
+-- menu closes and the line breaks, as in Helix.
 acceptCompletion :: EditorM ()
 acceptCompletion =
   gets edCompletion >>= \case
     Nothing -> pure ()
-    Just c -> case drop (cmSelected c) (cmShown c) of
-      [] -> modify' (\e -> e {edCompletion = Nothing})
-      item : _ -> do
-        ed <- get
-        let Pos _ col = rangeHead (primary (docSelection (edDoc ed)))
-            typedLength = col - snd (cmStart c)
-        modify' (\e -> e {edCompletion = Nothing})
-        edit $ \b r ->
-          let Pos hl hc = rangeHead r
-              from = Pos hl (max 0 (hc - typedLength))
-              (b', end) = Buffer.insertText from (ciInsert item) (Buffer.deleteRange from (Pos hl hc) b)
-           in (b', point end)
-        -- Imports and other edits elsewhere: given with the item, or asked
-        -- for now if the server fills them in on request.
-        enc <- currentEncoding
-        d <- getDoc
-        case (ciAdditional item, docLsp d) of
-          (edits@(_ : _), _) -> modifyDoc (applyAdditional enc edits)
-          ([], LspAttached at)
-            | resolvable ed at ->
-                sendRequest (atServer at) (PendingCompletionResolve (docId d) (docVersion d)) "completionItem/resolve" (ciRaw item)
-          _ -> pure ()
+    Just c -> do
+      modify' (\e -> e {edCompletion = Nothing})
+      case drop (fromMaybe (length (cmShown c)) (cmSelected c)) (cmShown c) of
+        [] -> edit insertNewline
+        item : _ -> do
+          ed <- get
+          replaceTyped c (ciInsert item)
+          -- Imports and other edits elsewhere: given with the item, or asked
+          -- for now if the server fills them in on request.
+          enc <- currentEncoding
+          d <- getDoc
+          case (ciAdditional item, docLsp d) of
+            (edits@(_ : _), _) -> modifyDoc (applyAdditional enc edits)
+            ([], LspAttached at)
+              | resolvable ed at ->
+                  sendRequest (atServer at) (PendingCompletionResolve (docId d) (docVersion d)) "completionItem/resolve" (ciRaw item)
+            _ -> pure ()
   where
     resolvable ed at =
       maybe False (\si -> J.path ["completionProvider", "resolveProvider"] (siCapabilities si) == Just (JBool True)) (Map.lookup (atServer at) (lsServers (edLsp ed)))
@@ -169,24 +197,51 @@ signatureHousekeeping = do
                 else pure ()
     _ -> pure ()
 
+-- | As in Helix, the menu follows a typed word character or a backspace
+-- and closes on any other key (a typed trigger character opens it again).
+-- It opens by itself only after a typed character.
 menuHousekeeping :: EditorM ()
 menuHousekeeping = do
   ed <- get
+  case edCompletion ed of
+    Just c
+      | edMode ed == Insert, cmDoc c == docId (edDoc ed) -> followTyping c
+      | otherwise -> modify' (\e -> e {edCompletion = Nothing})
+    Nothing -> pure ()
+  autoComplete
+  markTyped
+
+followTyping :: Completion -> EditorM ()
+followTyping c = do
+  ed <- get
+  let version = docVersion (edDoc ed)
+      (seenVersion, seen) = cmSeen c
+  case typedSince (cmStart c) ed of
+    Just typed
+      -- Nothing typed: a menu key, or an edit on another line.
+      | typed == seen -> modify' (\e -> e {edCompletion = Just c {cmSeen = (version, typed)}})
+      | version /= seenVersion, Just (before, ch) <- T.unsnoc typed, before == seen, isWordChar ch -> showCompletion c
+      | version /= seenVersion, Just (before, _) <- T.unsnoc seen, before == typed -> showCompletion c
+    _ -> modify' (\e -> e {edCompletion = Nothing})
+
+autoComplete :: EditorM ()
+autoComplete = do
+  ed <- get
   let d = edDoc ed
-  case (edCompletion ed, edMode ed) of
-    (Just c, Insert) | cmDoc c == docId d -> showCompletion c
-    (Just _, _) -> modify' (\e -> e {edCompletion = Nothing})
-    (Nothing, Insert)
-      | LspAttached at <- docLsp d
+      Pos l c = rangeHead (primary (docSelection d))
+      (seenDoc, seenVersion, seenLine, seenCol, seenLength) = lsTyped (edLsp ed)
+      typedOne =
+        seenDoc == docId d && seenVersion /= docVersion d && seenLine == l && c == seenCol + 1 && Buffer.lineLength l (docBuffer d) == seenLength + 1
+  case (edCompletion ed, docLsp d) of
+    (Nothing, LspAttached at)
+      | edMode ed == Insert
+      , typedOne
       , optAutoCompletion (edOptions ed)
-      , docVersion d /= lsAutoVersion (edLsp ed)
       , not (any isCompletion (IntMap.elems (lsPending (edLsp ed)))) -> do
-          modify' (\e -> e {edLsp = (edLsp e) {lsAutoVersion = docVersion d}})
           let (_, word) = wordBeforeCursor ed
-              Pos l c = rangeHead (primary (docSelection d))
               previous = T.takeEnd 1 (T.take c (Buffer.lineAt l (docBuffer d)))
               triggers = maybe [] siTriggers (Map.lookup (atServer at) (lsServers (edLsp ed)))
-          if (not (T.null previous) && previous `elem` triggers) || T.length word >= optCompletionTriggerLen (edOptions ed)
+          if previous `elem` triggers || T.length word >= optCompletionTriggerLen (edOptions ed)
             then requestCompletion
             else pure ()
     _ -> pure ()
@@ -194,5 +249,13 @@ menuHousekeeping = do
     isCompletion = \case
       PendingCompletion {} -> True
       _ -> False
+
+-- | Remember the cursor and its line, for 'autoComplete' to tell typing
+-- from other changes.
+markTyped :: EditorM ()
+markTyped = modify' $ \e ->
+  let d = edDoc e
+      Pos l c = rangeHead (primary (docSelection d))
+   in e {edLsp = (edLsp e) {lsTyped = (docId d, docVersion d, l, c, Buffer.lineLength l (docBuffer d))}}
 
 -- * Commands

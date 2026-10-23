@@ -51,7 +51,15 @@
   - `space k` hover, in a popup at the cursor;
   - `g d` definition and `g r` references (one location jumps, several open a picker);
   - completion in insert mode, automatic or on `C-x`, in a `Completing` keymap layer
-    over insert mode.
+    over insert mode. It behaves as in Helix (changed 2026-10-23, when the menu
+    stayed open too long): it opens with nothing selected; `tab` / `C-n` / `C-p`
+    select an item and put it in the text at once; `ret` accepts the selection (with
+    its imports), or with none selected closes the menu and breaks the line; `esc`
+    closes only the menu. Typing a word character or backspace filters the menu; any
+    other key closes it (a typed trigger character opens it again). It opens by itself
+    only after a typed character, not after an accepted item or other edits. The
+    keymap gives no "which action ran", so the menu compares the document version
+    and the text from the word's start to the cursor with what it saw last.
   - since "More LSP" (§5 of `docs/PLAN.md`):
     - `space r` rename (a prompt starting with the word);
     - `:format`;

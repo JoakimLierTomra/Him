@@ -31,6 +31,7 @@ main = do
   remapIO <- remapTests
   treeSitterIO <- treeSitterTests
   lspIO <- lspTests
+  completionMenu <- completionMenuTests
   bufferIO <- openBufferTests
   loading <- loadingTests
   windows <- windowTests
@@ -68,6 +69,7 @@ main = do
     , group "Him.Lsp.Protocol" lspProtocolTests
     , group "Him.Lsp.Sync" syncTests
     , group "Him.Lsp.Edit" lspEditTests
+    , group "the completion menu, through the keys" completionMenu
     , group "Him.Toml" tomlTests
     , group "Him.UserConfig" userConfigTests
     , group "Him.Theme" themeTests

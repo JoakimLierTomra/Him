@@ -1,9 +1,10 @@
 -- | The completion menu: below the cursor (above when there is no room),
--- labels with their details dimmed, the selected one highlighted.
+-- labels with their details dimmed, the selected one (if any) highlighted.
 module Him.Render.Completion
   ( drawCompletion
   ) where
 
+import Data.Maybe (fromMaybe)
 import Data.Text qualified as T
 import Him.Editor
 import Him.Lsp.Protocol (CompletionItem (..))
@@ -25,7 +26,7 @@ drawCompletion theme ed area cursor f = case (edCompletion ed, cursor) of
       let items = cmShown c
           sel = cmSelected c
           rows = min menuRows (length items)
-          first = max 0 (sel - rows + 1)
+          first = max 0 (fromMaybe 0 sel - rows + 1)
           visible = zip [first ..] (take rows (drop first items))
           labelW = min 40 (maximum (0 : [T.length (ciLabel i) | (_, i) <- visible]))
           detailW = min 30 (maximum (0 : [T.length (ciDetail i) | (_, i) <- visible]))
@@ -33,7 +34,7 @@ drawCompletion theme ed area cursor f = case (edCompletion ed, cursor) of
           below = cr + 1
           top = if below + rows <= rectRow area + rectHeight area then below else max (rectRow area) (cr - rows)
           left = max (rectCol area) (min cc (rectCol area + rectWidth area - w))
-          rowStyle i = if i == sel then themePopupSelected theme else themePopup theme
+          rowStyle i = if Just i == sel then themePopupSelected theme else themePopup theme
           line i item =
             let label = T.justifyLeft labelW ' ' (T.take labelW (ciLabel item))
                 detail = T.take detailW (ciDetail item)

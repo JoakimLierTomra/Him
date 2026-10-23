@@ -3,6 +3,7 @@ module Test.Lsp
   ( lspProtocolTests
   , syncTests
   , lspEditTests
+  , completionMenuTests
   , lspTests
   ) where
 
@@ -124,6 +125,46 @@ lspEditTests =
   where
     pos l c = JObject [("line", JInt l), ("character", JInt c)]
 
+-- | The completion menu as in Helix, on a menu made by hand (no server):
+-- @pri@ typed, three items offered.
+completionMenuTests :: IO [Test]
+completionMenuTests = do
+  config <- either (fail . T.unpack) pure defaultConfig
+  let item l = CompletionItem l "" l Nothing l l [] JNull
+      items = map item ["print", "println", "private"]
+      start =
+        let ed = newEditor (24, 80) ((newDocument Nothing (buf "pri")) {docSelection = single (point (Pos 0 3))})
+         in ed {edMode = Insert, edCompletion = Just (Completion (docId (edDoc ed)) (0, 0) items items Nothing (docVersion (edDoc ed), "pri"))}
+      run ed k = execStateT (handleEvent config (EvKey k)) ed
+      after ks = foldlM run start (fromMaybe (error ks) (parseKeys (T.pack ks)))
+      text = B.toText . docBuffer . edDoc
+      shown = maybe [] (map ciLabel . cmShown) . edCompletion
+  ret <- after "ret"
+  tab <- after "tab"
+  typedOn <- after "tab tab ("
+  accepted <- after "tab ret"
+  escaped <- after "esc"
+  filtered <- after "n"
+  spaced <- after "n space"
+  moved <- after "left"
+  erased <- after "backspace"
+  pure
+    [ test "nothing is selected at first: ret breaks the line and closes the menu" $
+        assertEqual ("pri\n", Nothing, Insert) (text ret, edCompletion ret, edMode ret)
+    , test "tab puts the first item in the text and keeps the menu" $
+        assertEqual ("print", Just (Just 0)) (text tab, cmSelected <$> edCompletion tab)
+    , test "typing a non-word character keeps the item and closes the menu" $
+        assertEqual ("println(", Nothing) (text typedOn, edCompletion typedOn)
+    , test "ret accepts the selected item" $
+        assertEqual ("print", Nothing, Insert) (text accepted, edCompletion accepted, edMode accepted)
+    , test "esc closes the menu and stays in insert mode" $
+        assertEqual ("pri", Nothing, Insert) (text escaped, edCompletion escaped, edMode escaped)
+    , test "a word character filters the menu" (assertEqual ["print", "println"] (shown filtered))
+    , test "a space closes the menu" (assertEqual Nothing (edCompletion spaced))
+    , test "moving the cursor closes the menu" (assertEqual Nothing (edCompletion moved))
+    , test "backspace filters again" (assertEqual ["print", "println", "private"] (shown erased))
+    ]
+
 -- | The LSP client against clangd, when it is installed.
 lspTests :: IO [Test]
 lspTests = do
@@ -153,7 +194,7 @@ lspTests = do
       fixed <- settleUntil config rt 20000 (null . errorsOn) =<< keys "c 2 esc" (selecting 2 19 23 attached)
       -- Completion: type "ad" on a new line; the menu opens by itself.
       menu <- settleUntil config rt 10000 (isJust . edCompletion) =<< keys "g g j o a d" fixed
-      accepted <- keys "ret" menu
+      accepted <- keys "tab ret" menu
       let ex line ed = foldlM run ed ([plain (KChar ':')] <> map (\c -> plain (KChar c)) (T.unpack line) <> [plain KEnter])
           isAttached ed = case docLsp (edDoc ed) of LspAttached _ -> True; _ -> False
       -- Rename add -> plus (cursor on its definition).
@@ -195,7 +236,7 @@ lspTests = do
       impDoc <- either (fail . T.unpack) pure =<< loadDocument (project <> "/imp.c")
       impOpen <- settleUntil config rt 20000 isAttached =<< execStateT (handleEvent config (EvResize 24 80)) (newEditor (24, 80) impDoc)
       impMenu <- settleUntil config rt 10000 (maybe False (any (T.isInfixOf "printf" . ciLabel) . cmShown) . edCompletion) =<< keys "j o p r i n t f" impOpen
-      imported <- settleUntil config rt 10000 (T.isPrefixOf "#include <stdio.h>" . B.lineAt 0 . docBuffer . edDoc) =<< keys "ret" impMenu
+      imported <- settleUntil config rt 10000 (T.isPrefixOf "#include <stdio.h>" . B.lineAt 0 . docBuffer . edDoc) =<< keys "tab ret" impMenu
       extracted <- settleUntil config rt 10000 (T.isInfixOf "placeholder" . B.toText . docBuffer . edDoc) =<< keys "e x t r a c t ret" picked
       -- Server commands (last: a restart replaces the server the states
       -- above were talking to).
