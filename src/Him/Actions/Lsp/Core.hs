@@ -95,18 +95,27 @@ lspHousekeeping = do
     (LspUnknown, _, _) -> modifyDoc (\doc -> doc {docLsp = LspNone})
     _ -> pure ()
 
--- | Once per batch of input, before drawing: give the server the current
--- text of the current document (whole, as one change).
+-- | Once per batch of input, before drawing: give the servers the text of
+-- every document that changed (not only the current one: edits from a
+-- rename or a code action reach other files), and move the diagnostics
+-- with the change.
 lspFlush :: EditorM ()
 lspFlush = do
   ed <- get
-  let d = edDoc ed
-  case docLsp d of
-    LspAttached at -> do
-      let (messages, at') = syncMessages (Map.lookup (atServer at) (lsServers (edLsp ed))) at d
-      mapM_ (request . LspSend (atServer at)) messages
-      if at' /= at then modifyDoc (\doc -> doc {docLsp = LspAttached at'}) else pure ()
-    _ -> pure ()
+  sequence_
+    [ do
+        mapM_ (request . LspSend (atServer at)) messages
+        modify' (modifyDocument (docId d) (\doc -> doc {docLsp = LspAttached at'}))
+        case atChanges at' of
+          (v, changes) : _
+            | v /= atSent at ->
+                modify' (\e -> e {edLsp = (edLsp e) {lsDiagnostics = Map.adjust (followChanges changes) (atPath at) (lsDiagnostics (edLsp e))}})
+          _ -> pure ()
+    | d <- allDocuments ed
+    , LspAttached at <- [docLsp d]
+    , atSent at /= docVersion d || atSaves at /= docSaves d
+    , let (messages, at') = syncMessages (Map.lookup (atServer at) (lsServers (edLsp ed))) at d
+    ]
 
 -- | The project root of the current document's server (for short paths).
 currentRoot :: EditorM FilePath
@@ -128,7 +137,7 @@ currentEncoding = do
 stopServer :: Text -> DocLsp -> EditorM ()
 stopServer server after = do
   ed <- get
-  let served = [p | d <- allDocs ed, LspAttached at <- [docLsp d], atServer at == server, let p = atPath at]
+  let served = [p | d <- allDocuments ed, LspAttached at <- [docLsp d], atServer at == server, let p = atPath at]
   request (LspStop server)
   modify' $ \e ->
     (mapDocuments (\d -> case docLsp d of LspAttached at | atServer at == server -> d {docLsp = after}; _ -> d) e)
@@ -140,8 +149,6 @@ stopServer server after = do
             }
       , edCompletion = Nothing
       }
-  where
-    allDocs ed = map bufDoc (fst (buffers ed))
 
 -- * Workspace symbols
 

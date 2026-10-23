@@ -109,9 +109,10 @@ codeActions = do
           Pos sl sc = rangeStart r
           Pos el ec = rangeEnd r
           buf = docBuffer d
-          -- The diagnostics on the selected lines, as the server sent them.
+          -- The diagnostics on the selected lines, as the server sent them
+          -- but where they are now (they follow edits).
           diagnostics =
-            [ diagRaw dg
+            [ placed dg
             | dg <- Map.findWithDefault [] (atPath at) (lsDiagnostics (edLsp ed))
             , fst (diagStart dg) <= el
             , fst (diagEnd dg) >= sl
@@ -123,6 +124,11 @@ codeActions = do
           , ("context", object [("diagnostics", JArray diagnostics)])
           ]
     _ -> failWith "no language server for this file"
+  where
+    placed dg = case diagRaw dg of
+      JObject fields -> JObject [(k, if k == "range" then object [("start", lspAt (diagStart dg)), ("end", lspAt (diagEnd dg))] else v) | (k, v) <- fields]
+      raw -> raw
+    lspAt (l, c) = object [("line", JInt (fromIntegral l)), ("character", JInt (fromIntegral c))]
 
 formatDocument :: EditorM ()
 formatDocument = do

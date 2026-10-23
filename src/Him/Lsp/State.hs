@@ -11,6 +11,8 @@ module Him.Lsp.State
   , Pending (..)
   , ShownDiagnostic (..)
   , Completion (..)
+  , LspChange (..)
+  , followChanges
   , shownDiagnostics
   , shownDiagnosticsIn
   ) where
@@ -20,6 +22,7 @@ import Data.IntMap.Strict qualified as IntMap
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.List (sortOn)
+import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Him.Buffer (Buffer, lineAt, lineCount)
@@ -66,7 +69,16 @@ data Attachment = Attachment
   -- ^ The text last sent, to compute the next change from.
   , atSaves :: !Int
   -- ^ The document's save count last reported (@didSave@).
+  , atChanges :: ![(Int, [LspChange])]
+  -- ^ The last changes sent, newest first, with the version each made:
+  -- diagnostics published for an older version follow them to the text
+  -- the server has now.
   }
+  deriving stock (Eq, Show)
+
+-- | A change in the server's units: where it starts and ends in the old
+-- text, and where its new text ends.
+data LspChange = LspChange !(Int, Int) !(Int, Int) !(Int, Int)
   deriving stock (Eq, Show)
 
 -- | A request waiting for its reply, and what to do with it.
@@ -140,9 +152,37 @@ data ShownDiagnostic = ShownDiagnostic
   }
   deriving stock (Eq, Show)
 
+-- | Diagnostics moved through changes (oldest first), as Helix does, so
+-- they stay on their text until the server publishes again: a start in
+-- replaced text goes after the new text, an end before it, and a range
+-- the changes emptied is dropped.
+followChanges :: [LspChange] -> [Diagnostic] -> [Diagnostic]
+followChanges [] ds = ds
+followChanges changes ds = mapMaybe move ds
+  where
+    move d
+      | diagStart d == diagEnd d = Just d {diagStart = start, diagEnd = start}
+      | start < end = Just d {diagStart = start, diagEnd = end}
+      | otherwise = Nothing
+      where
+        start = foldl' (flip startThrough) (diagStart d) changes
+        end = foldl' (flip endThrough) (diagEnd d) changes
+    startThrough (LspChange from to new) p
+      | p < from = p
+      | p < to = new
+      | otherwise = shift to new p
+    endThrough (LspChange from to new) p
+      | p <= from = p
+      | p < to = from
+      | otherwise = shift to new p
+    -- After the change: on its last line, by as much as its end moved.
+    shift (tl, tc) (nl, nc) (pl, pc)
+      | pl == tl = (nl, nc + pc - tc)
+      | otherwise = (pl + nl - tl, pc)
+
 -- | A document's diagnostics in character columns, one per line they
 -- cover, sorted by position. Columns are converted against the current
--- text (positions after an edit may be off until the server republishes).
+-- text (the positions follow edits, 'followChanges').
 shownDiagnostics :: LspState -> DocLsp -> Buffer -> [ShownDiagnostic]
 shownDiagnostics st doc buf = shownDiagnosticsIn st doc buf 0 maxBound
 
@@ -151,7 +191,7 @@ shownDiagnostics st doc buf = shownDiagnosticsIn st doc buf 0 maxBound
 -- visible diagnostics, not all of them (ADR per-key-work).
 shownDiagnosticsIn :: LspState -> DocLsp -> Buffer -> Int -> Int -> [ShownDiagnostic]
 shownDiagnosticsIn st doc buf from to = case doc of
-  LspAttached (Attachment server path _ _ _ _) ->
+  LspAttached (Attachment server path _ _ _ _ _) ->
     let enc = maybe Utf16 siEncoding (Map.lookup server (lsServers st))
         n = lineCount buf
      in sortOn (\sd -> (sdLine sd, sdStart sd)) $

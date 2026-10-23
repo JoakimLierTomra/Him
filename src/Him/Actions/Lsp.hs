@@ -201,7 +201,7 @@ applyLspResult :: JobResult -> EditorM ()
 applyLspResult = \case
   LspReady doc server path languageId serverInfo -> do
     modify' (\e -> e {edLsp = (edLsp e) {lsServers = Map.insert server serverInfo (lsServers (edLsp e))}})
-    modify' (modifyDocument doc (\d -> d {docLsp = LspAttached (Attachment server path languageId (-1) Nothing (docSaves d))}))
+    modify' (modifyDocument doc (\d -> d {docLsp = LspAttached (Attachment server path languageId (-1) Nothing (docSaves d) [])}))
   LspUnavailable doc reason -> do
     modify' (modifyDocument doc (\d -> d {docLsp = LspNone}))
     current <- gets (docId . edDoc)
@@ -221,8 +221,13 @@ applyLspResult = \case
         (Just _, Left e) -> failWith ("language server: " <> e)
         (Nothing, _) -> pure ()
     Notification "textDocument/publishDiagnostics" params
-      | Just (path, ds) <- parseDiagnostics params ->
-          modify' (\e -> e {edLsp = (edLsp e) {lsDiagnostics = Map.insert path ds (lsDiagnostics (edLsp e))}})
+      | Just (path, ds) <- parseDiagnostics params -> do
+          ed <- get
+          -- Found on an older version: moved through the changes sent since.
+          let since = case key "version" params >>= asInt of
+                Just v -> [change | d <- allDocuments ed, LspAttached at <- [docLsp d], atPath at == path, (cv, changes) <- reverse (atChanges at), cv > v, change <- changes]
+                Nothing -> []
+          modify' (\e -> e {edLsp = (edLsp e) {lsDiagnostics = Map.insert path (followChanges since ds) (lsDiagnostics (edLsp e))}})
     ServerRequest _ "workspace/applyEdit" params
       | Just e <- key "edit" params -> () <$ applyWorkspaceEdit (parseWorkspaceEdit e)
     Notification "window/showMessage" params

@@ -21,7 +21,7 @@ import Him.File (loadDocument)
 import System.Directory (findExecutable, createDirectoryIfMissing, getTemporaryDirectory)
 import Him.Picker
 import Him.Lsp.Protocol
-import Him.Lsp.State (Attachment (..), Completion (..), DocLsp (..), ServerInfo (..), ShownDiagnostic (..), Sync (..), shownDiagnostics)
+import Him.Lsp.State (Attachment (..), Completion (..), DocLsp (..), ServerInfo (..), ShownDiagnostic (..), Sync (..), followChanges, shownDiagnostics)
 import Him.Lsp.Sync (syncMessages)
 import Him.Lsp.Edit
 import Data.Maybe (isJust)
@@ -98,10 +98,34 @@ syncTests =
       let full = fmap (\i -> i {siSync = SyncFull}) info
           (_, at1) = syncMessages full fresh (docAt 1 "ab")
        in assertEqual [Just (JArray [JObject [("text", JString "ab!\n")]])] [J.path ["params", "contentChanges"] m | m <- fst (syncMessages full at1 (docAt 2 "ab!"))]
+  , test "diagnostics follow a line added above" $
+      assertEqual [((2, 0), (2, 2))] (spans (moved "ab\ncd" "x\nab\ncd" [diag (1, 0) (1, 2)]))
+  , test "diagnostics follow typing before them on their line (in the server's units)" $
+      assertEqual [((0, 6), (0, 8))] (spans (moved "a = bc" "aé = bc" [diag (0, 4) (0, 6)]))
+  , test "typing inside a diagnostic widens it" $
+      assertEqual [((0, 4), (0, 7))] (spans (moved "a = bc" "a = bXc" [diag (0, 4) (0, 6)]))
+  , test "a diagnostic whose text is replaced is dropped" $
+      assertEqual [] (spans (moved "a = bc" "a = z" [diag (0, 4) (0, 6)]))
+  , test "edits on two lines (a rename) keep a diagnostic on a line between" $
+      assertEqual [((1, 0), (1, 2))] (spans (moved "add\nxy\nadd" "plus\nxy\nplus" [diag (1, 0) (1, 2)]))
+  , test "edits on two lines keep a diagnostic before the second edit on its line" $
+      assertEqual [((1, 0), (1, 2))] (spans (moved "add\nxy add" "plus\nxy plus" [diag (1, 0) (1, 2)]))
+  , test "diagnostics before a change stay, also for a full-sync server" $
+      let full = fmap (\i -> i {siSync = SyncFull}) info
+          (_, at1) = syncMessages full fresh (docAt 1 "ab\ncd")
+          (_, at2) = syncMessages full at1 (docAt 2 "ab\ncd\nef")
+       in assertEqual [((0, 0), (0, 1))] (spans (followChanges (concatMap snd (reverse (atChanges at2))) [diag (0, 0) (0, 1)]))
   ]
   where
+    diag s e = Diagnostic s e SevError "x" "" JNull
+    spans = map (\d -> (diagStart d, diagEnd d))
+    -- Diagnostics published for the first text, moved to the second's.
+    moved a b ds =
+      let (_, at1) = syncMessages info fresh (docAt 1 a)
+          (_, at2) = syncMessages info at1 (docAt 2 b)
+       in followChanges (concatMap snd (reverse (atChanges at2))) ds
     info = Just (ServerInfo Utf8 [] [] SyncIncremental "fake" "/" JNull)
-    fresh = Attachment "fake" "/x.c" "c" (-1) Nothing 0
+    fresh = Attachment "fake" "/x.c" "c" (-1) Nothing 0 []
     docAt v t = (newDocument (Just "/x.c") (buf t)) {docVersion = v}
     methods = map (\m -> fromMaybe "" (J.path ["method"] m >>= asText))
     rangeOf a b c d = JObject [("start", JObject [("line", JInt a), ("character", JInt b)]), ("end", JObject [("line", JInt c), ("character", JInt d)])]

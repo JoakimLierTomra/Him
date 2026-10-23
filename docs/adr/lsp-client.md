@@ -23,9 +23,18 @@
   - requests are remembered as `Pending` values by id, so a reply is applied by a pure
     function;
   - diagnostics are kept by absolute path, and converted to character columns against
-    the current text when drawn.
+    the current text when drawn. They follow edits, as in Helix (added 2026-10-23,
+    when they looked stale until a save): each change sent is logged in the server's
+    units (`atChanges`, the last 100), and the stored diagnostics are moved through
+    it (`followChanges`). A start in replaced text goes after the new text, an end
+    before it, and an emptied range is dropped. A publish for an older `version` is
+    moved through the changes sent since. `changeBetween` gives one span from the
+    first edit to the last, so a span that keeps the line count (a rename, many
+    cursors) is split into each changed line's own change.
 - **Sync** (`Him.Lsp.Sync`): it runs once per input batch, just before
-  drawing (`lspFlush`), and before every request.
+  drawing (`lspFlush`), and before every request, for every attached document that
+  changed (until 2026-10-23 only the current one, so edits a rename or code action
+  made in other files reached the server only when those files were shown).
   - **Incremental changes:** `didChange` sends one range edit, computed by
     `Buffer.changeBetween` from the text last sent. Shared storage blocks are skipped
     with a memory comparison, then lines, then characters. A one-character edit in a
