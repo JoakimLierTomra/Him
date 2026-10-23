@@ -366,8 +366,11 @@ them in the editor.
 
 ## 8. Where to pick up
 
-*Last updated 2026-10-21.* Everything the user asked for so far is done. The latest
-work: a faster global search that keeps every hit, as Helix does (packed hits, one C
+*Last updated 2026-10-23.* Everything the user asked for so far is done. The latest
+work: the completion menu behaves as in Helix (nothing selected at first, `tab`
+inserts, `ret` without a selection breaks the line, any other key closes it), and
+diagnostics follow edits until the server publishes again, with every changed
+document synced, not only the current one ([ADR lsp-client](adr/lsp-client.md)). Before that: a faster global search that keeps every hit, as Helix does (packed hits, one C
 call per file, a reused read buffer, more capabilities while it runs; ADR
 global-search); picker queries as in Helix, with words, fzf atoms and `%column`, and fuzzy matches that favour word starts ([ADR picker-query](adr/picker-query.md)); `C-d` / `C-u` scroll a picker's preview; the case keys moved from `g` (goto) to a `-` menu; `'` in a picker brings back the last one of its kind ([ADR last-picker](adr/last-picker.md)); `space '` searches the files for the selection, and `'` is `*` without Shift; `C-c` toggles comments (line, else block); `<` / `>` indent by a level that comes
 from `.editorconfig`, the file's text or the language ([ADR indentation](adr/indentation.md)); language-server
@@ -422,6 +425,10 @@ clipboard, picker actions, the jumplist and global search.
     A block comment around a single cursor takes
     its whole line. LSP settings were checked against the protocol only, not a live
     haskell-language-server.
+  - The clangd tests branch editor states that share one server: a state returned by
+    `settleUntil` still holds its unsent effects, so two branches can send the same
+    change twice and clangd's copy goes wrong. A test now and then fails for that
+    reason ("a completion brings its import" was seen once).
   - LSP, deferred by choice: inlay hints, semantic tokens, snippets (inserted as plain
     text), and file operations in code actions.
   - Highlighting needs `him --grammar` once ([ADR grammar-setup](adr/grammar-setup.md)); without grammars, files
