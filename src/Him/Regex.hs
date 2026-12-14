@@ -6,20 +6,34 @@
 -- @\\d \\w \\s@ (and their negations), anchors @^ $ \\b@, groups (capturing
 -- or @(?:…)@), alternation, and @* + ? {m} {m,} {m,n}@, greedy or lazy
 -- (a trailing @?@). Not supported: backreferences and lookaround.
+--
+-- Search ("Him.Search") compiles with case folding ('compileRegexWith'),
+-- finds matches from a column ('findRegexFrom', 'regexMatches'), and skips
+-- lines without the pattern's literal part ('regexLiteral') before running
+-- the matcher on them.
 module Him.Regex
   ( Regex
   , compileRegex
+  , compileRegexWith
   , compileLua
   , matchesRegex
   , findRegex
+  , findRegexFrom
+  , regexMatches
+  , regexLiteral
+  , regexFolds
+  , escapeRegex
+  , hasRegexSyntax
   ) where
 
 import Data.Char (isAlphaNum, isDigit, isSpace, isUpper, toLower)
 import Data.Text (Text)
 import Data.Text qualified as T
 
-data Regex = Regex !Node
-  deriving stock (Show)
+-- | A compiled pattern; with case folding, text is lower-cased (character by
+-- character) before matching, and so is the pattern.
+data Regex = Regex !Bool !Node
+  deriving stock (Eq, Show)
 
 data Node
   = Empty
@@ -34,19 +48,72 @@ data Node
   | Alt ![Node]
   | Repeat !Int !(Maybe Int) !Bool !Node
   -- ^ Minimum, maximum, greedy.
-  deriving stock (Show)
+  deriving stock (Eq, Show)
 
 data Item = Range !Char !Char | Predicate !Char
   -- ^ A class letter: d w s D W S (and Lua's a l u p x c).
-  deriving stock (Show)
+  deriving stock (Eq, Show)
 
 -- * Parsing
 
 compileRegex :: Text -> Either Text Regex
-compileRegex src = case alternation (T.unpack src) of
-  Right (node, []) -> Right (Regex node)
+compileRegex = compileRegexWith False
+
+-- | Compile, ignoring case when asked to.
+compileRegexWith :: Bool -> Text -> Either Text Regex
+compileRegexWith fold src = case alternation (T.unpack src) of
+  Right (node, []) -> Right (Regex fold (if fold then lowerNode node else node))
   Right (_, rest) -> Left ("regex: unexpected " <> T.pack (take 10 rest))
   Left e -> Left e
+
+-- | The pattern for lower-cased text.
+lowerNode :: Node -> Node
+lowerNode = \case
+  Lit c -> Lit (toLower c)
+  Set neg items -> Set neg (concatMap lowerItem items)
+  Seq ns -> Seq (map lowerNode ns)
+  Alt ns -> Alt (map lowerNode ns)
+  Repeat lo hi g n -> Repeat lo hi g (lowerNode n)
+  n -> n
+  where
+    lowerItem = \case
+      Range a b
+        | isUpper a && isUpper b -> [Range a b, Range (toLower a) (toLower b)]
+      item -> [item]
+
+-- | Does the regex ignore case?
+regexFolds :: Regex -> Bool
+regexFolds (Regex fold _) = fold
+
+-- | Text that matches only itself as a regex.
+escapeRegex :: Text -> Text
+escapeRegex = T.concatMap (\c -> if c `elem` regexSpecial then T.pack ['\\', c] else T.singleton c)
+
+-- | Does the text use regex syntax (anything but literal characters)?
+hasRegexSyntax :: Text -> Bool
+hasRegexSyntax = T.any (`elem` regexSpecial)
+
+regexSpecial :: String
+regexSpecial = "\\.^$|?*+()[]{}"
+
+-- | The longest run of literal characters every match contains (as the
+-- text to match is folded), if any: lines without it cannot match.
+regexLiteral :: Regex -> Maybe Text
+regexLiteral (Regex _ node) = case node of
+  Seq ns -> longest (runs ns)
+  Lit c -> Just (T.singleton c)
+  _ -> Nothing
+  where
+    runs ns = case span isLit ns of
+      ([], []) -> []
+      ([], _ : rest) -> runs rest
+      (lits, rest) -> T.pack [c | Lit c <- lits] : runs rest
+    isLit = \case
+      Lit _ -> True
+      _ -> False
+    longest = \case
+      [] -> Nothing
+      ts -> Just (foldr1 (\a b -> if T.length a >= T.length b then a else b) ts)
 
 type P a = String -> Either Text (a, String)
 
@@ -188,13 +255,42 @@ matchesRegex re t = case findRegex re t of
 
 -- | The first match: start and end (character offsets).
 findRegex :: Regex -> Text -> Maybe (Int, Int)
-findRegex (Regex node) t = go 0 Nothing (T.unpack t)
+findRegex (Regex fold node) t = go 0 Nothing (T.unpack (prepare fold t))
   where
     go i prev rest = case run node i prev rest (\j _ -> Just j) of
       Just j -> Just (i, j)
       Nothing -> case rest of
         c : rest' -> go (i + 1) (Just c) rest'
         [] -> Nothing
+
+prepare :: Bool -> Text -> Text
+prepare fold t = if fold then T.map toLower t else t
+
+-- | The first non-empty match starting at a character offset or later:
+-- start and end (exclusive). What comes before the offset still counts
+-- for @^@ and @\\b@.
+findRegexFrom :: Regex -> Int -> Text -> Maybe (Int, Int)
+findRegexFrom (Regex fold node) from t
+  | from > T.length t = Nothing
+  | otherwise = go from prev0 (T.unpack (T.drop from t'))
+  where
+    t' = prepare fold t
+    prev0 = if from > 0 then Just (T.index t' (from - 1)) else Nothing
+    nonEmpty i j _ = if j > i then Just j else Nothing
+    go i prev rest = case run node i prev rest (nonEmpty i) of
+      Just j -> Just (i, j)
+      Nothing -> case rest of
+        c : rest' -> go (i + 1) (Just c) rest'
+        [] -> Nothing
+
+-- | Every non-empty match, left to right, none overlapping: starts and
+-- ends (exclusive).
+regexMatches :: Regex -> Text -> [(Int, Int)]
+regexMatches re t = go 0
+  where
+    go i = case findRegexFrom re i t of
+      Just m@(_, j) -> m : go j
+      Nothing -> []
 
 -- | Continuation-passing matcher: position, previous character, input,
 -- continuation (gets the end position and the rest).

@@ -14,8 +14,10 @@ import Him.Chat.Transcript (Inline (..), inlineSpans)
 import Him.Document (DirEntry (..), DocKind (..), Document (..))
 import Him.Syntax (SyntaxInfo (..))
 import Him.Syntax.Span (LineSpan (..))
-import Him.Editor (Editor (..), reviewFor)
 import Him.Review (DisplayRow (..), addedLines, displayRows, rowOfLine)
+import Data.Maybe (listToMaybe)
+import Him.Editor (Editor (..), PromptKind (..), SelectKind (..), reviewFor)
+import Him.Search (compilePattern, lineMatches)
 import Him.Diff (Hunk (..))
 import Him.Mode (Mode (..))
 import Him.Options (Options (..))
@@ -149,6 +151,19 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
       SevWarning -> 1
       SevInfo -> 2
       SevHint -> 3 :: Int
+    -- What to highlight the matches of: the pattern being typed at a
+    -- search (or s, S, K) prompt, else the last search until esc or :noh.
+    searchNeedle
+      | not (optSearchHighlight (edOptions ed)) = Nothing
+      | edMode ed == CmdLine, typing (edPrompt ed) = compiled (edCmdLine ed)
+      | edSearchHighlight ed = compiled =<< listToMaybe =<< Map.lookup '/' (edRegisters ed)
+      | otherwise = Nothing
+    typing = \case
+      SearchPrompt {} -> True
+      SelectPrompt (KeepWith _) _ -> False
+      SelectPrompt {} -> True
+      _ -> False
+    compiled t = either (const Nothing) Just (compilePattern (optSmartCase (edOptions ed)) t)
     -- Styles are laid over each other (Helix's patching): syntax over the
     -- text, then a diagnostic's underline, the selection, a cursor.
     over st = packStyle . (`patchStyle` st) . unpackStyle
@@ -159,7 +174,10 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
           remember (copyCells (prevRowOf screenRow) screenRow (rectCol rect) (rectWidth rect) p f)
       | otherwise = remember (putCells screenRow (rectCol rect) visible f)
       where
-        key = RowKey line text spans cursors left (rectCol rect) (rectWidth rect) cls syntax [(a, b, sevRank sev) | (a, b, sev) <- underlines] annotations highlights (tabWidth, lineKind, rulers)
+        key = RowKey line text spans cursors left (rectCol rect) (rectWidth rect) cls syntax [(a, b, sevRank sev) | (a, b, sev) <- underlines] annotations highlights (tabWidth, lineKind, rulers, matches)
+        -- The last search's matches, under the selection.
+        matches = maybe [] (`lineMatches` text) searchNeedle
+        matchedAt i = any (\(a, b) -> a <= i && i < b) matches
         highlights = IntMap.findWithDefault [] line highlightsByLine
         annotations = IntMap.findWithDefault [] line annotationsByLine
         underlines = IntMap.findWithDefault [] line diagnosticsByLine
@@ -177,7 +195,7 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
         syntaxAt i = case [st | (a, b, st) <- syntaxStyles, a <= i, i < b] of
           st : _ -> st
           [] -> base
-        baseAt i = case underlineAt i of
+        baseAt i = (if not (null matches) && matchedAt i then over (themeHighlight theme) else id) $ case underlineAt i of
           Nothing -> syntaxAt i
           Just sev -> over (themeDiagnosticText theme sev) (syntaxAt i)
         cls = lineClass line

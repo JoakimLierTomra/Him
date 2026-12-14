@@ -2,6 +2,7 @@
 -- @N@ to repeat, @*@ (or @'@) to search for the selection.
 module Him.Actions.Search
   ( actions
+  , exCommands
   , startSearch
   , executeSearch
   , executeSelect
@@ -22,6 +23,9 @@ import Him.Edit (selectionText)
 import Him.Editor
 import Him.Options (Options (..))
 import Him.Mode (Mode (..))
+import Him.Buffer (Buffer)
+import Him.Ex (ExArgs (..), ExCommand (..))
+import Him.Regex (escapeRegex)
 import Him.Search
 import Him.Selection
 
@@ -33,14 +37,36 @@ actions =
   , simple "search_prev" GSearch "Select the previous match of the last search" (repeatSearch Backward)
   , simple "search_selection" GSearch "Use the selection as the search pattern" $
       searchSelection >>= mapM_ (\t -> info ("search: " <> t))
-  , simple "select_matches" GSelection "Select the matches of a pattern inside the selection (s)" $ do
-      sel <- docSelection <$> getDoc
-      modify' (startPrompt (SelectPrompt sel) "")
-      setMode CmdLine
+  , simple "select_matches" GSelection "Select the matches of a pattern (a regex) inside the selection (s)" (startSelect SelectInside)
+  , simple "split_selection" GSelection "Split the selection on the matches of a pattern (S)" (startSelect SplitOn)
+  , simple "keep_selections" GSelection "Keep the ranges that match a pattern (K; a leading ! keeps those that don't)" (startSelect (KeepWith True))
+  , simple "remove_selections" GSelection "Remove the ranges that match a pattern (A-K)" (startSelect (KeepWith False))
+  , simple "clear_search_highlight" GSearch "Stop highlighting the matches of the last search (:noh)" clearSearchHighlight
   , action "search_text" GSearch "Search forward for the given text" (text "pattern") $ \pattern -> do
       setSearchRegister pattern
       repeatSearch Forward
   ]
+
+exCommands :: [ExCommand]
+exCommands =
+  [ ExCommand ["nohlsearch", "noh"] "Stop highlighting the matches of the last search" NoArgs (const clearSearchHighlight)
+  ]
+
+startSelect :: SelectKind -> EditorM ()
+startSelect kind = do
+  sel <- docSelection <$> getDoc
+  modify' (startPrompt (SelectPrompt kind sel) "")
+  setMode CmdLine
+
+clearSearchHighlight :: EditorM ()
+clearSearchHighlight = modify' (\e -> e {edSearchHighlight = False})
+
+showSearchHighlight :: EditorM ()
+showSearchHighlight = modify' (\e -> e {edSearchHighlight = True})
+
+-- | Compile what was typed for the options' case rule.
+patternFor :: Text -> EditorM (Either Text Needle)
+patternFor t = gets (\e -> compilePattern (optSmartCase (edOptions e)) t)
 
 searchRegister :: Char
 searchRegister = '/'
@@ -48,13 +74,16 @@ searchRegister = '/'
 setSearchRegister :: Text -> EditorM ()
 setSearchRegister t = setRegister searchRegister [t]
 
+-- | Make the primary selection the search pattern (for @n@ / @N@), escaped
+-- so it matches literally, and return it; a selection spanning lines is
+-- refused.
 searchSelection :: EditorM (Maybe Text)
 searchSelection = do
   d <- getDoc
   let t = selectionText (docBuffer d) (primary (docSelection d))
   if T.any (== '\n') t
     then Nothing <$ failWith "cannot search for text spanning lines"
-    else Just t <$ setSearchRegister t
+    else Just t <$ (setSearchRegister (escapeRegex t) >> showSearchHighlight)
 
 lastSearch :: EditorM (Maybe Text)
 lastSearch = listToMaybe <$> getRegister searchRegister
@@ -74,24 +103,37 @@ executeSearch dir origin typed = do
       else pure typed
   modify' (\e -> e {edPreviewPending = False})
   setSelection origin
-  smart <- gets (optSmartCase . edOptions)
-  case compileNeedle smart pattern of
-    Nothing -> failWith "no search pattern"
-    Just needle -> do
+  patternFor pattern >>= \case
+    Left err -> failWith err
+    Right needle -> do
       setSearchRegister pattern
+      showSearchHighlight
       jumping (jump dir needle origin)
 
-executeSelect :: Selection -> Text -> EditorM ()
-executeSelect origin typed = do
+-- | Enter on the @s@ / @S@ / @K@ / @A-K@ prompt.
+executeSelect :: SelectKind -> Selection -> Text -> EditorM ()
+executeSelect kind origin typed = do
   modify' (\e -> e {edPreviewPending = False})
   setSelection origin
   d <- getDoc
-  smart <- gets (optSmartCase . edOptions)
-  case compileNeedle smart typed of
-    Nothing -> failWith "no pattern"
-    Just needle -> case selectMatches needle (docBuffer d) origin of
-      Nothing -> failWith ("no matches: " <> typed)
+  let (kind', pattern) = negated kind typed
+  patternFor pattern >>= \case
+    Left err -> failWith err
+    Right needle -> case reshape kind' needle (docBuffer d) origin of
+      Nothing -> failWith ((if kind == SelectInside then "no matches: " else "no selections left: ") <> typed)
       Just sel -> setSelection sel
+
+-- | @K !pattern@ removes, @A-K !pattern@ keeps.
+negated :: SelectKind -> Text -> (SelectKind, Text)
+negated (KeepWith keep) t
+  | Just rest <- T.stripPrefix "!" t = (KeepWith (not keep), rest)
+negated kind t = (kind, t)
+
+reshape :: SelectKind -> Needle -> Buffer -> Selection -> Maybe Selection
+reshape = \case
+  SelectInside -> selectMatches
+  SplitOn -> splitMatches
+  KeepWith keep -> keepMatching keep
 
 cancelSearch :: Selection -> EditorM ()
 cancelSearch origin = do
@@ -102,9 +144,11 @@ repeatSearch :: Direction -> EditorM ()
 repeatSearch dir =
   lastSearch >>= \case
     Nothing -> failWith "no previous search (use / first)"
-    Just pattern -> gets (optSmartCase . edOptions) >>= \smart -> case compileNeedle smart pattern of
-      Nothing -> failWith "no previous search (use / first)"
-      Just needle -> getDoc >>= jumping . jump dir needle . docSelection
+    Just pattern -> patternFor pattern >>= \case
+      Left err -> failWith err
+      Right needle -> do
+        showSearchHighlight
+        getDoc >>= jumping . jump dir needle . docSelection
 
 -- | Select the next match in a direction, searching from a selection.
 jump :: Direction -> Needle -> Selection -> EditorM ()
@@ -134,13 +178,15 @@ refreshSearchPreview ed = case (edPreviewPending ed, edMode ed, edPrompt ed) of
   (True, CmdLine, SearchPrompt dir origin) -> preview origin $ \needle buf -> do
     m <- findMatch (optWrapAround (edOptions ed)) dir needle buf (rangeStart (primary origin))
     pure (selectMatch Normal m origin)
-  (True, CmdLine, SelectPrompt origin) -> preview origin $ \needle buf ->
-    selectMatches needle buf origin
+  (True, CmdLine, SelectPrompt kind origin) ->
+    let (kind', pattern) = negated kind (edCmdLine ed)
+     in previewWith pattern origin $ \needle buf -> reshape kind' needle buf origin
   _ -> ed {edPreviewPending = False}
   where
-    preview origin f =
+    preview = previewWith (edCmdLine ed)
+    previewWith pattern origin f =
       let doc = edDoc ed
-          shown = compileNeedle (optSmartCase (edOptions ed)) (edCmdLine ed) >>= \needle -> f needle (docBuffer doc)
+          shown = either (const Nothing) Just (compilePattern (optSmartCase (edOptions ed)) pattern) >>= \needle -> f needle (docBuffer doc)
        in ed
             { edPreviewPending = False
             , edDoc = doc {docSelection = fromMaybe origin shown}

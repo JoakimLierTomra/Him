@@ -153,6 +153,12 @@ integrationTests = do
   selectEsc <- typeKeys "l % s a esc" (start "a b a")
   selectNone <- typeKeys "% s z z ret" (start "a b a")
   longWords <- mapM (uncurry textAfter) [("a.b c.d", "W d"), ("a.b c.d", "E d"), ("a.b c.d", "g l B d")]
+  splitOn <- typeKeys "% S , ret" (start "a,bb,c")
+  kept <- mapM (\ks -> rangeCount . docSelection . edDoc <$> typeKeys ks (start "a,bb,c")) ["% S , ret K b ret", "% S , ret A-K b ret", "% S , ret K ! b ret"]
+  regexSearch <- selectionAfter "abbbc" "/ b + ret"
+  starEscaped <- selectionAfter "a.c abc a.c" "E * n"
+  regexSelect <- textAfter "a12b3" "% s [ 0 - 9 ] + ret d"
+  highlight <- mapM (fmap edSearchHighlight . (`typeKeys` start "ab")) ["/ b ret", "/ b ret esc", "/ b ret : n o h ret", "/ b ret n"]
   increments <- mapM (uncurry textAfter) [("x 9 y", "C-a"), ("3", "5 C-x"), ("v007", "C-a"), ("a-1", "C-a"), ("-1", "C-a")]
   insertKeys <- mapM (uncurry textAfter) [("", "i f o o space b a r C-w esc"), ("  ab", "A C-u esc"), ("  ab", "A C-u C-u esc")]
   pairs <- mapM (uncurry textAfter) [("", "i ( x esc"), ("", "i ( ) esc"), ("", "i ( backspace esc"), ("", "i a ' esc"), ("x", "i [ esc")]
@@ -326,6 +332,13 @@ integrationTests = do
     , test "esc on the s prompt restores the selection" (assertEqual [Range (Pos 0 0) (Pos 0 5) Nothing] (ranges (docSelection (edDoc selectEsc))))
     , test "s without matches is reported" (assertEqual (Just (Status Error "no matches: zz")) (edStatus selectNone))
     , test "W E B move over WORDs (punctuation included)" (assertEqual ["c.d", " c.d", "a.b "] longWords)
+    , test "S splits the selection on a pattern" $
+        assertEqual [Range (Pos 0 0) (Pos 0 0) Nothing, Range (Pos 0 2) (Pos 0 3) Nothing, Range (Pos 0 5) (Pos 0 6) Nothing] (ranges (docSelection (edDoc splitOn)))
+    , test "K keeps matching ranges, A-K removes them, K ! keeps the others" (assertEqual [1, 2, 2] kept)
+    , test "/ takes a regex" (assertEqual (Pos 0 1, Pos 0 3) regexSearch)
+    , test "* searches for the selection literally" (assertEqual (Pos 0 8, Pos 0 10) starEscaped)
+    , test "s takes a regex" (assertEqual "ab" regexSelect)
+    , test "matches are highlighted after a search until esc or :noh" (assertEqual [True, False, False, True] highlight)
     , test "C-a and C-x add to and subtract from numbers" (assertEqual ["x 10 y", "-2", "v008", "a-2", "0"] increments)
     , test "C-w and C-u in insert mode" (assertEqual ["foo ", "  ", ""] insertKeys)
     , test "auto-pairs: brackets and quotes are closed, typed closers stepped over" (assertEqual ["(x)", "()", "", "a'", "[x"] pairs)

@@ -59,7 +59,7 @@ actions exTable =
       case prompt of
         ExPrompt _ -> runExLine exTable line
         SearchPrompt dir origin -> executeSearch dir origin line
-        SelectPrompt origin -> executeSelect origin line
+        SelectPrompt kind origin -> executeSelect kind origin line
         FilePrompt act -> runFileAction act line
         RenamePrompt at -> Lsp.renameTo at line
   , simple "cmdline_complete" GPrompt "Complete the command name or argument; again: the next candidate" (complete exTable 1)
@@ -78,7 +78,7 @@ cancel = do
   setMode (promptMode prompt)
   case prompt of
     SearchPrompt _ origin -> cancelSearch origin
-    SelectPrompt origin -> cancelSearch origin
+    SelectPrompt _ origin -> cancelSearch origin
     FilePrompt _ -> pure ()
     RenamePrompt _ -> pure ()
     ExPrompt _ -> pure ()
@@ -102,7 +102,7 @@ historyKind :: PromptKind -> Maybe HistoryKind
 historyKind = \case
   ExPrompt _ -> Just CommandHistory
   SearchPrompt {} -> Just SearchHistory
-  SelectPrompt _ -> Just SearchHistory
+  SelectPrompt {} -> Just SearchHistory
   FilePrompt _ -> Nothing
   RenamePrompt _ -> Nothing
 

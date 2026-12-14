@@ -64,9 +64,10 @@ data RowKey = RowKey
   -- ^ Plugins' text after the line's end (ADR plugin-building-blocks).
   , rkHighlights :: ![Highlight]
   -- ^ Plugins' colouring of the line (ADR plugin-canvas).
-  , rkLook :: !(Int, Int, [Int])
+  , rkLook :: !(Int, Int, [Int], [(Int, Int)])
   -- ^ The tab width, the cursor line's kind (0 none, 1 primary, 2
-  -- secondary) and the rulers, which @:set@ can change.
+  -- secondary) and the rulers, which @:set@ can change, and the search
+  -- matches highlighted.
   }
   deriving stock (Eq, Show)
 

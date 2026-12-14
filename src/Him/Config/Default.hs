@@ -100,7 +100,7 @@ actionsFor :: [Plugin] -> [Action]
 actionsFor every = actionsWith every every
 
 exCommandsWith :: [Plugin] -> [Plugin] -> [ExCommand]
-exCommandsWith every on = File.exCommands <> Window.exCommands <> Register.exCommands <> pluginCommands every <> concatMap plExCommands on
+exCommandsWith every on = File.exCommands <> Search.exCommands <> Window.exCommands <> Register.exCommands <> pluginCommands every <> concatMap plExCommands on
 
 -- | Switching plugins while running (carried out by the main loop).
 pluginCommands :: [Plugin] -> [ExCommand]
@@ -166,9 +166,13 @@ normalBindings =
        , ("z up", "scroll_up")
        , ("C-a", "increment")
        , ("C-x", "decrement")
+       , ("esc", "clear_search_highlight")
        , (";", "collapse_selection")
        , ("%", "select_all")
        , ("s", "select_matches")
+       , ("S", "split_selection")
+       , ("K", "keep_selections")
+       , ("A-K", "remove_selections")
        , ("C", "copy_selection_on_next_line")
        , (",", "keep_primary_selection")
        , ("A-,", "remove_primary_selection")

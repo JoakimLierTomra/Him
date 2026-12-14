@@ -98,7 +98,7 @@ userConfigTests =
             (optScrolloff o, optShowHidden o, optLineNumbers o, optSmartCase o, optCursorInsert o)
   , test "settings are checked: types, ranges, choices, unknown keys in sub-tables" $
       assertEqual
-        (Left ["editor.tab-width must be a whole number, at least 1", "editor.line-number must be one of \"absolute\", \"relative\", \"off\"", "editor.search.smart-case must be true or false", "unknown setting editor.search.fuzzy (known in [editor.search]: smart-case, wrap-around)"])
+        (Left ["editor.tab-width must be a whole number, at least 1", "editor.line-number must be one of \"absolute\", \"relative\", \"off\"", "editor.search.smart-case must be true or false", "unknown setting editor.search.fuzzy (known in [editor.search]: smart-case, wrap-around, highlight)"])
         (parseUserConfig "[editor]\ntab-width = 0\nline-number = \"roman\"\n[editor.search]\nsmart-case = 1\nfuzzy = true\n")
   ]
 

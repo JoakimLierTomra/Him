@@ -51,6 +51,8 @@ data Options = Options
   , optHoverLines :: !Int
   , optSmartCase :: !Bool
   , optWrapAround :: !Bool
+  , optSearchHighlight :: !Bool
+  -- ^ Highlight every match of the last search.
   , optAutoPairs :: !Bool
   -- ^ Typing an opening bracket or quote inserts its closer too.
   , optPickerHidden :: !Bool
@@ -89,6 +91,7 @@ defaultOptions =
     , optHoverLines = 30
     , optSmartCase = True
     , optWrapAround = True
+    , optSearchHighlight = True
     , optAutoPairs = True
     , optPickerHidden = False
     , optPickerGitIgnore = True
@@ -156,6 +159,7 @@ optionSpecs =
   , int "lsp.hover-lines" "most lines a hover shows" 1 optHoverLines (\v o -> o {optHoverLines = v})
   , bool "search.smart-case" "ignore case unless the pattern has an upper-case letter" optSmartCase (\v o -> o {optSmartCase = v})
   , bool "search.wrap-around" "searches continue from the other end of the file" optWrapAround (\v o -> o {optWrapAround = v})
+  , bool "search.highlight" "highlight every match of the last search (esc or :noh hides them)" optSearchHighlight (\v o -> o {optSearchHighlight = v})
   , bool "auto-pairs" "typing ( [ { \" ' inserts the closer too" optAutoPairs (\v o -> o {optAutoPairs = v})
   , bool "file-picker.hidden" "list hidden files (dotfiles) too" optPickerHidden (\v o -> o {optPickerHidden = v})
   , bool "file-picker.git-ignore" "skip what .gitignore and .git/info/exclude ignore" optPickerGitIgnore (\v o -> o {optPickerGitIgnore = v})

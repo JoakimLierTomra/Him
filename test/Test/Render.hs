@@ -125,6 +125,11 @@ renderTests =
           withBox = ed {edInfo = Just (InfoBox "goto" [("g", "Go to the first line")] BottomRight Nothing False)}
           f1 = render defaultTheme Nothing withBox
        in assertEqual (frameCells (render defaultTheme Nothing ed)) (frameCells (render defaultTheme (Just f1) ed))
+  , test "the last search's matches are highlighted, until it is cleared" $
+      let ed = (newEditor (6, 30) (newDocument Nothing (buf "ab xab"))) {edRegisters = Map.fromList [('/', ["ab"])], edSearchHighlight = True}
+          styles e = [st | Just cells <- [lookupRow (render defaultTheme Nothing e) 0], Cell _ st <- drop 5 (toList cells)]
+          hl = packStyle (themeText defaultTheme `patchStyle` themeHighlight defaultTheme)
+       in assertEqual ([False, True, False, False, True, True], 0) (map (== hl) (take 6 (styles ed)), length (filter (== hl) (styles ed {edSearchHighlight = False})))
   , test "gutter shows a sign lane and line numbers" (assertEqual "   1 hello" (T.take 10 (rowText (frameOf "hello") 0)))
   , test "wide chars use a continuation cell" $
       assertEqual [Just '漢', Just continuation, Just 'x'] (map (cellAt (frameOf "漢x") 0) [5, 6, 7])

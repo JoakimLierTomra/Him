@@ -8,6 +8,7 @@ and this project adheres to the
 
 ## Unreleased
 
+- **Regex search:** `/`, `?`, `s` and `*` take regular expressions (a pattern without regex syntax is matched literally; `*` escapes the selection). `S` splits the selections on a pattern, `K` keeps the selections that match and `A-K` removes them (`!` before the pattern inverts). The last search's matches are highlighted (`search.highlight`); `esc` or `:noh` hides them until the next search.
 - `W` / `B` / `E` move by WORDs (runs of non-blanks).
 - Insert mode: brackets and quotes are auto-paired (`auto-pairs`, on by default); `backspace` between a pair deletes both; `C-w` deletes the word before the cursor and `C-u` deletes to the line's start.
 - `C-a` / `C-x` increment / decrement the number under or after each cursor, with a count.

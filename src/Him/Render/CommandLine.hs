@@ -32,7 +32,10 @@ promptLabel ed = case edPrompt ed of
   ExPrompt _ -> ":"
   SearchPrompt Forward _ -> "/"
   SearchPrompt Backward _ -> "?"
-  SelectPrompt _ -> "select:"
+  SelectPrompt SelectInside _ -> "select:"
+  SelectPrompt SplitOn _ -> "split:"
+  SelectPrompt (KeepWith True) _ -> "keep:"
+  SelectPrompt (KeepWith False) _ -> "remove:"
   FilePrompt act -> fileActionLabel act
   RenamePrompt _ -> "rename to: "
 

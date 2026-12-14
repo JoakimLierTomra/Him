@@ -4,6 +4,7 @@ module Him.Editor
   , Status (..)
   , Severity (..)
   , PromptKind (..)
+  , SelectKind (..)
   , FileAction (..)
   , InfoBox (..)
   , CmdCompletions (..)
@@ -89,14 +90,25 @@ data PromptKind
   | -- | A search, with the selection to search from and to restore when
     -- the search is cancelled.
     SearchPrompt !Direction !Selection
-  | -- | Select the matches of a pattern inside the selection (Helix @s@),
-    -- with the selection to restore when cancelled.
-    SelectPrompt !Selection
+  | -- | Reshape the selection by a pattern (@s@, @S@, @K@), with the
+    -- selection to restore when cancelled.
+    SelectPrompt !SelectKind !Selection
   | -- | A file operation in a directory listing, waiting for a name or a
     -- confirmation.
     FilePrompt !FileAction
   | -- | The new name for the symbol at this position (language server).
     RenamePrompt !(Int, Int)
+  deriving stock (Eq, Show)
+
+-- | What a 'SelectPrompt' does with the pattern's matches.
+data SelectKind
+  = -- | Select them, inside the selection (@s@).
+    SelectInside
+  | -- | Split the selection on them (@S@).
+    SplitOn
+  | -- | Keep the ranges with a match ('True', @K@), or those without
+    -- ('False', @A-K@). A leading @!@ in the pattern turns one into the other.
+    KeepWith !Bool
   deriving stock (Eq, Show)
 
 -- | File operations in a directory listing ("Him.Actions.Directory").
@@ -250,6 +262,8 @@ data Editor = Editor
   -- "Him.Actions.Register").
   , edSelectedRegister :: !(Maybe Char)
   -- ^ Chosen with @\"@ for the next command only.
+  , edSearchHighlight :: !Bool
+  -- ^ Highlight the matches of the last search (until @esc@ or @:noh@).
   , edJumps :: !(IntMap Jumplist)
   -- ^ Each window's jumplist, by window id (ADR jumplist).
   , edJumpTexts :: !(IntMap (Int, Buffer))
@@ -312,6 +326,7 @@ newEditor size doc =
     , edCompletions = Nothing
     , edRegisters = Map.empty
     , edSelectedRegister = Nothing
+    , edSearchHighlight = False
     , edJumps = IntMap.empty
     , edJumpTexts = IntMap.empty
     , edPluginUI = Map.empty

@@ -20,7 +20,7 @@ import Data.Text (Text)
 import Him.Buffer qualified as B
 import Him.Comment (toggleBlockComments, toggleLineComments)
 import Him.Edit
-import Him.Search (Direction (..), Match (..), compileNeedle, findMatch, needleFold, needleText, selectMatches)
+import Him.Search (Direction (..), Match (..), compileNeedle, compilePattern, findMatch, lineMatches, needleFold, needleText, selectMatches)
 import Him.Native (findForward)
 import Data.Text.Unsafe (takeWord8)
 import Him.History qualified as H
@@ -155,6 +155,30 @@ searchTests =
   , test "smart case: upper-case pattern is exact" (assertEqual (Just (Pos 0 4)) (matchStart <$> findIn "abc ABC Abc" "ABC" (Pos 0 0)))
   , test "match end is inclusive" (assertEqual (Just (Pos 0 6)) (matchEnd <$> findIn "abc ABC" "abc" (Pos 0 0)))
   , test "wraps around" (assertEqual (Just (Match (Pos 0 0) (Pos 0 1) True)) (findIn "ab ab" "ab" (Pos 0 3)))
+  , test "a regex: forward, backward, wrapping, smart case" $
+      let find dir t p at = either (const Nothing) (\n -> findMatch True dir n (buf t) at) (compilePattern True p)
+       in assertEqual
+            [ Just (Match (Pos 1 2) (Pos 1 4) False)
+            , Just (Match (Pos 0 0) (Pos 0 1) True)
+            , Just (Match (Pos 0 0) (Pos 0 1) False)
+            , Just (Match (Pos 1 2) (Pos 1 4) True)
+            , Just (Match (Pos 1 0) (Pos 1 1) False)
+            ]
+            [ find Forward "a1\nx a22" "a\\d+" (Pos 0 0)
+            , find Forward "a1\nx a22" "a\\d+" (Pos 1 2)
+            , find Backward "a1\nx a22" "a\\d+" (Pos 1 2)
+            , find Backward "a1\nx a22" "a\\d+" (Pos 0 0)
+            , find Forward "ab\nAB" "A[B]" (Pos 0 0)
+            ]
+  , test "a pattern with regex syntax is a regex; a bad one is an error" $
+      assertEqual
+        [Just [(0, 3), (4, 7)], Just [(0, 3)], Nothing]
+        [ either (const Nothing) (Just . (`lineMatches` "a.c abc")) (compilePattern True "a.c")
+        , either (const Nothing) (Just . (`lineMatches` "a.c abc")) (compilePattern True "a\\.c")
+        , either (const Nothing) (Just . (`lineMatches` "")) (compilePattern True "(a")
+        ]
+  , test "every match on a line, literal or regex" $
+      assertEqual [[(0, 2), (3, 5)], [(1, 3), (4, 5)]] [either (const []) (`lineMatches` "Ab ab") (compilePattern True "ab"), either (const []) (`lineMatches` "x12 3") (compilePattern True "[0-9]+")]
   , test "multi-byte columns" (assertEqual (Just (Pos 0 3)) (matchStart <$> findIn "漢字 x" "x" (Pos 0 0)))
   , test "1500 random searches match the naive search" (randomSearches 1500)
   , test "global search: one hit per line, columns in characters" $
@@ -495,6 +519,13 @@ regexTests =
       assertEqual [Just (1, 4), Just (2, 3), Nothing] [findRegex' "b+c" "abbcd", findRegex' "a*?b" "xxb", findRegex' "z" "abc"]
   , test "Lua patterns" $
       assertEqual [True, True, False, True] [lua "^%u%l+$" "Hello", lua "^%d+%.%d+$" "1.25", lua "^%a+$" "ab1", lua "^a.-b$" "axxb"]
+  , test "every match from an offset, folded case, escaping" $
+      assertEqual
+        [Just (4, 6), Nothing]
+        [ either (const Nothing) (\r -> findRegexFrom r 1 "ab1 ab2") (compileRegexWith True "AB")
+        , either (const Nothing) (\r -> findRegexFrom r 0 "abc") (compileRegex (escapeRegex "a.c"))
+        ]
+  , test "all non-overlapping matches" (assertEqual [(0, 2), (3, 5)] (either (const []) (`regexMatches` "aa aa") (compileRegex "a+")))
   , test "bad patterns are errors" (assertEqual [True, True] (map (either (const True) (const False) . compileRegex) ["(ab", "[ab"]))
   ]
   where
