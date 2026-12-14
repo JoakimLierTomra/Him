@@ -50,6 +50,10 @@ actions =
   , simple "paste_clipboard_after" GClipboard "Paste the system clipboard after each selection" (useRegister UsePasteAfter '+')
   , simple "paste_clipboard_before" GClipboard "Paste the system clipboard before each selection" (useRegister UsePasteBefore '+')
   , simple "show_registers" GClipboard "List the registers and what they hold" showRegisters
+  , action "repeat_last_change" GEditing "Repeat the last command that changed text (with what was typed in the insert mode it entered) on the selection, <count> times" count $ \n -> do
+      notRepeatable
+      keys <- gets edLastChange
+      if null keys then failWith "no change to repeat" else request (ReplayKeys (concat (replicate n keys)))
   ]
 
 exCommands :: [ExCommand]
@@ -64,6 +68,9 @@ exCommands =
         modify' (\e -> e {edRegisters = foldr Map.delete (edRegisters e) cs})
         info ("cleared " <> T.unwords [T.singleton c | c <- cs])
   ]
+
+count :: ArgSpec Int
+count = max 1 <$> optional "1" 1 (int "count")
 
 -- | The register chosen with @\"@, else the default.
 selectedRegister :: EditorM Char

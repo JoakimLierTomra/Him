@@ -5,6 +5,7 @@ module Him.EditorM
     -- * Helpers for writing actions
   , getDoc
   , modifyDoc
+  , notRepeatable
   , setMode
   , info
   , failWith
@@ -55,6 +56,10 @@ getDoc = gets edDoc
 
 modifyDoc :: (Document -> Document) -> EditorM ()
 modifyDoc f = modify' (\e -> e {edDoc = f (edDoc e)})
+
+-- | Keep @.@ from repeating the command running (undo, @.@, macros).
+notRepeatable :: EditorM ()
+notRepeatable = modify' (\e -> e {edCommandLog = (edCommandLog e) {clNotRepeatable = True}})
 
 -- | Switch modes. Insert mode is refused in a read-only document.
 setMode :: Mode -> EditorM ()

@@ -153,6 +153,9 @@ integrationTests = do
   selectEsc <- typeKeys "l % s a esc" (start "a b a")
   selectNone <- typeKeys "% s z z ret" (start "a b a")
   longWords <- mapM (uncurry textAfter) [("a.b c.d", "W d"), ("a.b c.d", "E d"), ("a.b c.d", "g l B d")]
+  dotLines <- mapM (uncurry textAfter) [("1\n2\n3", "x d x ."), ("abcd", "d 2 .")]
+  dotInsert <- textAfter "ab\ncd" "A X esc j ."
+  dotUndone <- textAfter "a\nb\nc" "x d u ."
   splitOn <- typeKeys "% S , ret" (start "a,bb,c")
   kept <- mapM (\ks -> rangeCount . docSelection . edDoc <$> typeKeys ks (start "a,bb,c")) ["% S , ret K b ret", "% S , ret A-K b ret", "% S , ret K ! b ret"]
   regexSearch <- selectionAfter "abbbc" "/ b + ret"
@@ -332,6 +335,9 @@ integrationTests = do
     , test "esc on the s prompt restores the selection" (assertEqual [Range (Pos 0 0) (Pos 0 5) Nothing] (ranges (docSelection (edDoc selectEsc))))
     , test "s without matches is reported" (assertEqual (Just (Status Error "no matches: zz")) (edStatus selectNone))
     , test "W E B move over WORDs (punctuation included)" (assertEqual ["c.d", " c.d", "a.b "] longWords)
+    , test ". repeats the last change on the selection, with a count" (assertEqual ["3", "d"] dotLines)
+    , test ". repeats what was typed in insert mode" (assertEqual "abX\ncdX" dotInsert)
+    , test ". does not repeat undo" (assertEqual "b\nc" dotUndone)
     , test "S splits the selection on a pattern" $
         assertEqual [Range (Pos 0 0) (Pos 0 0) Nothing, Range (Pos 0 2) (Pos 0 3) Nothing, Range (Pos 0 5) (Pos 0 6) Nothing] (ranges (docSelection (edDoc splitOn)))
     , test "K keeps matching ranges, A-K removes them, K ! keeps the others" (assertEqual [1, 2, 2] kept)

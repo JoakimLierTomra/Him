@@ -167,6 +167,7 @@ normalBindings =
        , ("C-a", "increment")
        , ("C-x", "decrement")
        , ("esc", "clear_search_highlight")
+       , (".", "repeat_last_change")
        , (";", "collapse_selection")
        , ("%", "select_all")
        , ("s", "select_matches")

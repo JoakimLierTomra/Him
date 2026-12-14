@@ -107,6 +107,7 @@ autoPairsOn = gets (optAutoPairs . edOptions)
 -- | Undo or redo: swap the current state with one from the history.
 history :: T.Text -> (Snapshot -> History -> Maybe (Snapshot, History)) -> EditorM ()
 history nothingMsg step = do
+  notRepeatable
   d <- getDoc
   case step (Snapshot (docBuffer d) (docSelection d)) (docHistory d) of
     Nothing -> info nothingMsg

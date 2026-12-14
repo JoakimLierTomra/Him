@@ -25,6 +25,7 @@ import Him.Document (LineEnding)
 import Him.GitState (GitBase)
 import Him.Invocation (Invocation)
 import Him.Json (Value)
+import Him.Key (Key)
 import Him.Lsp.State (ServerInfo)
 import Him.Grep (HitChunk)
 import Him.Picker (PickerItem)
@@ -36,6 +37,8 @@ import Him.PromptHistory (HistoryKind)
 data Effect
   = -- | Run another action, e.g. the one chosen in the command palette.
     RunAction !Invocation
+  | -- | Handle keys as if typed (@.@ and macros).
+    ReplayKeys ![Key]
   | -- | Open the command palette (it lists the configured actions and keys).
     OpenPalette
   | -- | Start a background job; one already running with the same key is

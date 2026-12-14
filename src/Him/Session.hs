@@ -18,7 +18,7 @@ import Control.Monad.Trans.State.Strict (get, gets, modify')
 import Data.Map.Strict qualified as Map
 import Data.Char (digitToInt, isDigit)
 import Data.List (partition)
-import Data.Maybe (fromMaybe, isJust)
+import Data.Maybe (fromMaybe, isJust, isNothing)
 import Data.Set qualified as Set
 import Data.IntSet qualified as IntSet
 import Him.PluginEvent (detectEvents)
@@ -119,11 +119,47 @@ handle config (EvKey key) =
   gets edCanvas >>= \case
     -- An open canvas has every key (ADR plugin-canvas).
     Just oc -> canvasKey config oc key >> afterKey config
-    Nothing -> do
+    Nothing -> logged key $ do
       -- A key some command waits for (the character after f) is that
       -- command's, not the keymap's.
       awaited <- Motion.awaitedKey key
       if awaited then afterKey config else keyThroughKeymap config key
+
+-- | Note a typed key for @.@ and for a macro being recorded (keys being
+-- replayed are not noted again). When the command is complete (and any
+-- insert mode it entered is left) and it changed the text, its keys are
+-- what @.@ repeats.
+logged :: Key -> Command.EditorM () -> Command.EditorM ()
+logged key run =
+  gets edReplaying >>= \case
+    0 -> do
+      modify' $ \e ->
+        let cl = edCommandLog e
+         in e
+              { edCommandLog = if null (clKeys cl) then CommandLog [key] (docStamp e) False else cl {clKeys = key : clKeys cl}
+              }
+      run
+      modify' finishCommand
+    _ -> run
+  where
+    docStamp e = (docId (edDoc e), docVersion (edDoc e))
+    finishCommand e
+      | not complete = e
+      | otherwise =
+          e
+            { edCommandLog = CommandLog [] (0, 0) False
+            , edLastChange = if changed && not (clNotRepeatable cl) then reverse (clKeys cl) else edLastChange e
+            }
+      where
+        cl = edCommandLog e
+        (startDoc, startVersion) = clStart cl
+        changed = docId (edDoc e) == startDoc && docVersion (edDoc e) /= startVersion
+        complete =
+          null (edPending e)
+            && isNothing (edAwait e)
+            && isNothing (edCount e)
+            && isNothing (edSelectedRegister e)
+            && edMode e `elem` [Normal, Select, Directory]
 
 -- | A key while a plugin's canvas is open: its keymap's bindings run;
 -- other keys go to the plugin as 'PE.CanvasKey', except an unbound @esc@,
@@ -287,6 +323,7 @@ runEffects config = go (8 :: Int)
     -- Jobs are left for the main loop, which owns the runtime.
     immediate = \case
       RunAction _ -> True
+      ReplayKeys _ -> True
       OpenPalette -> True
       OpenConfig -> True
       PluginCommand Nothing -> True
@@ -338,6 +375,10 @@ runEffects config = go (8 :: Int)
             modify' (openBuffer ((newDocument (Just path) (Buffer.fromText (defaultConfigTextFor (cfgAllPlugins config)))) {docDirty = True}))
             Command.info "a new config file with the defaults: change what you like, then :w and :config-reload"
       RunAction inv -> either failWith boundRun (bindInvocation (cfgActions config) inv)
+      ReplayKeys keys -> gets edReplaying >>= \depth -> if depth >= 20 then failWith "keys replaying themselves: stopped" else do
+        modify' (\e -> e {edReplaying = edReplaying e + 1})
+        mapM_ (handle config . EvKey) keys
+        modify' (\e -> e {edReplaying = edReplaying e - 1})
       OpenPalette -> modify' $ \e ->
         e {edPicker = Just (newPicker "commands" (paletteItems config (keymapMode e))) {pkColumns = ("name", "description")}, edMode = Picking}
 

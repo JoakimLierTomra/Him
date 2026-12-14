@@ -5,6 +5,7 @@ module Him.Editor
   , Severity (..)
   , PromptKind (..)
   , SelectKind (..)
+  , CommandLog (..)
   , FileAction (..)
   , InfoBox (..)
   , CmdCompletions (..)
@@ -98,6 +99,18 @@ data PromptKind
     FilePrompt !FileAction
   | -- | The new name for the symbol at this position (language server).
     RenamePrompt !(Int, Int)
+  deriving stock (Eq, Show)
+
+-- | The keys of the command being typed (with the insert mode it enters),
+-- for @.@ ("Him.Session").
+data CommandLog = CommandLog
+  { clKeys :: ![Key]
+  -- ^ Newest first.
+  , clStart :: !(Int, Int)
+  -- ^ The document and its version before the command.
+  , clNotRepeatable :: !Bool
+  -- ^ Set by commands that @.@ must not repeat (undo, @.@ itself).
+  }
   deriving stock (Eq, Show)
 
 -- | What a 'SelectPrompt' does with the pattern's matches.
@@ -264,6 +277,14 @@ data Editor = Editor
   -- ^ Chosen with @\"@ for the next command only.
   , edSearchHighlight :: !Bool
   -- ^ Highlight the matches of the last search (until @esc@ or @:noh@).
+  , edCommandLog :: !CommandLog
+  -- ^ The command being typed, for @.@.
+  , edLastChange :: ![Key]
+  -- ^ The keys of the last command that changed text, with what was typed
+  -- in the insert mode it entered: what @.@ replays.
+  , edReplaying :: !Int
+  -- ^ How deep in replaying keys (@.@ or @q@) we are: replayed keys are
+  -- not recorded again.
   , edJumps :: !(IntMap Jumplist)
   -- ^ Each window's jumplist, by window id (ADR jumplist).
   , edJumpTexts :: !(IntMap (Int, Buffer))
@@ -327,6 +348,9 @@ newEditor size doc =
     , edRegisters = Map.empty
     , edSelectedRegister = Nothing
     , edSearchHighlight = False
+    , edCommandLog = CommandLog [] (0, 0) False
+    , edLastChange = []
+    , edReplaying = 0
     , edJumps = IntMap.empty
     , edJumpTexts = IntMap.empty
     , edPluginUI = Map.empty
