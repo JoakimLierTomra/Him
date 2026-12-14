@@ -245,7 +245,7 @@ Each milestone ends with something runnable, and with this file updated.
 - [x] **Reload.** `:reload`, `:reload!`, `:reload-all`: the file is read again as one
   undoable change, keeping the cursor; modified buffers are refused unless forced.
 - [x] **Config file.** `config.toml` with keys, editor settings and language servers;
-  `him --dump-default-config`, `:config-open`, `:config-reload` ([ADR toml-config](adr/toml-config.md)).
+  `him --dump-default-config`, `:config-open`, `:reflow [width]`, `:noh`, `:config-reload` ([ADR toml-config](adr/toml-config.md)).
 - [x] **Themes.** Helix theme files (`[editor] theme`, `:theme`), styles layered
   as in Helix, underline kinds and colours, the theme's background through OSC 11, and
   a 256-colour fallback ([ADR helix-themes](adr/helix-themes.md)).
@@ -295,9 +295,14 @@ Each milestone ends with something runnable, and with this file updated.
   keep time; contrib `magit` and `tetris` on them ([ADR plugin-canvas](adr/plugin-canvas.md)). Default keys avoid AltGr
   and dead keys ([ADR layout-friendly-keys](adr/layout-friendly-keys.md)); texts that name keys show them as bound ([ADR key-hints](adr/key-hints.md)).
 
+- [x] **Helix editing gaps.** `.` (repeat the last change on the current
+  selections, as in Helix/Kakoune: the keys of the last text-changing command, plus
+  what was typed in insert mode), macros (`Q` / `q`, kept as key names in a register),
+  regex search (`/ ? s *`) with highlighted matches, `S` / `K` / `A-K`, WORD motions,
+  auto-pairs and `C-w` / `C-u` in insert mode, `C-a` / `C-x`, the `z` view mode,
+  `soft-wrap` and `:reflow [width]` (`text-width`).
+
 Later (not started; the architecture has room for them):
-- [ ] Highlight all matches of a search; regex search on `Him.Regex`; `S` (split the
-  selection on a pattern).
 - [ ] Undo tree / change sets instead of snapshots.
 - [ ] Incremental parsing and injections for tree-sitter ([ADR tree-sitter](adr/tree-sitter.md)).
 - [ ] Detecting files changed on disk.
@@ -310,12 +315,12 @@ them in the editor.
 
 | Mode | Keys |
 |---|---|
-| Normal (moving) | counts (`5 j`); `h j k l`, arrows, `home`/`end`; `w b e` (words); `g g` / `g e` (first / last line), `<count> g g` (that line), `g h` / `g l` (line start / end); `C-f` / `C-b` (also `pagedown` / `pageup`), `C-d` / `C-u` (half pages); `f t F T` + a character, `A-.` repeats; `m m` (the matching bracket); `C-z` suspends. |
-| Normal (selecting) | `x` (the selection's whole lines; repeat to extend), `X` (the whole lines, never adding one), `;` (collapse), `v` (select mode), `%` (all), `s` (matches inside the selection), `C` (copy the selection to the next line), `,` / `A-,` (keep / remove the primary), `(` / `)` (rotate), `A-s` (split into lines); `m i` / `m a` + `w W p m ( [ { < " ' \`` (inside / around a text object; `b B r c q` name `() {} [] <> \`\`` without AltGr or dead keys). |
-| Normal (editing) | `i a I A` (insert before / after / at the line's start / end), `o` / `O` (on a new line below / above), `d` (delete), `c` (change), `y` (yank), `p` / `P` (paste after / before), `"` + a register before any of them (`+` clipboard, `*` primary, `_` discard), `r` + a character (replace each selected character), `- l` / `- u` / `- s` (lower / upper / swap case), `C-c` (toggle comments), `J` / `A-J` (join lines / and select the spaces), `<` / `>` (unindent / indent the lines, with a count), `R` (replace with the register), `space y` / `space p` / `space P` / `space R` (the clipboard), `u` / `U` (undo / redo); `m s` + a character (surround), `m r` + two (replace the pair), `m d` + one (delete the pair; `m` the closest). |
-| Normal (search) | `/` / `?` (with preview), `n` / `N`, `*` or `'` (selection as the pattern). |
+| Normal (moving) | counts (`5 j`); `h j k l`, arrows, `home`/`end`; `w b e` (words), `W B E` (WORDs); `g g` / `g e` (first / last line), `<count> g g` (that line), `g h` / `g l` (line start / end); `C-f` / `C-b` (also `pagedown` / `pageup`), `C-d` / `C-u` (half pages); `C-e` / `C-y` (scroll a line), `z` + `z c t b j k` (view: centre, top, bottom, scroll); `f t F T` + a character, `A-.` repeats; `m m` (the matching bracket); `C-z` suspends. |
+| Normal (selecting) | `x` (the selection's whole lines; repeat to extend), `X` (the whole lines, never adding one), `;` (collapse), `v` (select mode), `%` (all), `s` (matches inside the selection), `C` (copy the selection to the next line), `,` / `A-,` (keep / remove the primary), `(` / `)` (rotate), `A-s` (split into lines), `S` (split on a regex), `K` / `A-K` (keep / remove the selections matching a regex); `m i` / `m a` + `w W p m ( [ { < " ' \`` (inside / around a text object; `b B r c q` name `() {} [] <> \`\`` without AltGr or dead keys). |
+| Normal (editing) | `i a I A` (insert before / after / at the line's start / end), `o` / `O` (on a new line below / above), `d` (delete), `c` (change), `y` (yank), `p` / `P` (paste after / before), `"` + a register before any of them (`+` clipboard, `*` primary, `_` discard), `r` + a character (replace each selected character), `- l` / `- u` / `- s` (lower / upper / swap case), `C-c` (toggle comments), `J` / `A-J` (join lines / and select the spaces), `<` / `>` (unindent / indent the lines, with a count), `R` (replace with the register), `space y` / `space p` / `space P` / `space R` (the clipboard), `u` / `U` (undo / redo), `.` (repeat the last change), `Q` / `q` (record / replay a macro, register `@` or `"` + one), `C-a` / `C-x` (increment / decrement); `m s` + a character (surround), `m r` + two (replace the pair), `m d` + one (delete the pair; `m` the closest). |
+| Normal (search) | `/` / `?` (regexes, with preview), `n` / `N`, `*` or `'` (selection as the pattern), `esc` / `:noh` (hide the match highlight). |
 | Select | Normal mode where motions extend; a `:` command runs in select mode and comes back to it; `g o` puts the cursor at the selection's other end (Vim's `o`; also in normal mode); `o` / `O` open a line as in normal mode (as in Helix); `v` / `esc` back; `y` yanks and goes back. |
-| Insert | typing, `ret` (keeps indentation), `tab` (one level, [ADR indentation](adr/indentation.md)), `backspace`, `del`, arrows, `C-r` + a register (insert it), `esc`. |
+| Insert | typing, `ret` (keeps indentation), `tab` (one level, [ADR indentation](adr/indentation.md)), `backspace` (deletes an empty pair), `del`, arrows, `C-w` / `C-u` (the word before / to the line's start), auto-paired brackets and quotes, `C-r` + a register (insert it), `esc`. |
 | Command line | typing (candidates for the word listed as you type), `tab` (complete names, paths, themes, plugins; again to cycle the candidates), `S-tab` (cycle back), `up` / `down` (history: entries starting with what is typed), `left` / `right`, `C-left` / `C-right` (words), `home` / `end` or `C-a` / `C-e`, `backspace`, `del`, `C-w` (word before), `C-k` / `C-u` (to the end / start), `ret`, `esc` ([ADR prompt-input](adr/prompt-input.md)). |
 | Buffers, pickers | `g n` / `g p` (next / previous buffer), `space f` (files), `space b` (buffers), `space /` (search the files), `space '` / `space *` (search the files for the selection), `space j` (the jumplist), `space ?` (every action); in a picker: type to filter (words in any order; `'exact`, `^prefix`, `suffix$`, `!not`; `%column words`, e.g. `%p` for the path, and in `space /` after the pattern), `up`/`down`/`C-n`/`C-p`, `tab` (mark and go down, for `ret`/`del` to act on all marked; not in the buffer picker), `S-tab` (go up and unmark), `ret`, `del` (the picker's second action: the jumplist removes the entry), `'` (on an empty query: the last picker of this kind back), the command line's cursor keys and `C-w` / `C-k` on the query, `C-d` / `C-u` or `pagedown` / `pageup` (scroll the preview), `esc`. |
 | Jumplist | `C-o` (back), `C-i` / `tab` (forward), both with a count; `C-s` (save the selection). |
@@ -368,11 +373,13 @@ them in the editor.
 
 ## 8. Where to pick up
 
-*Last updated 2026-10-23.* Everything the user asked for so far is done. The latest
-work: the completion menu behaves as in Helix (nothing selected at first, `tab`
+*Last updated 2026-12-14.* Everything the user asked for so far is done. The latest
+work: the Helix editing gaps (`.`, macros, regex search with `S` / `K` / `A-K` and
+match highlighting, `W B E`, auto-pairs, `C-w` / `C-u`, `C-a` / `C-x`, `z`,
+`soft-wrap`, `:reflow`). Before that: the completion menu behaves as in Helix (nothing selected at first, `tab`
 inserts, `ret` without a selection breaks the line, any other key closes it), and
 diagnostics follow edits until the server publishes again, with every changed
-document synced, not only the current one ([ADR lsp-client](adr/lsp-client.md)). Before that: a faster global search that keeps every hit, as Helix does (packed hits, one C
+document synced, not only the current one ([ADR lsp-client](adr/lsp-client.md)); a faster global search that keeps every hit, as Helix does (packed hits, one C
 call per file, a reused read buffer, more capabilities while it runs; ADR
 global-search); picker queries as in Helix, with words, fzf atoms and `%column`, and fuzzy matches that favour word starts ([ADR picker-query](adr/picker-query.md)); `C-d` / `C-u` scroll a picker's preview; the case keys moved from `g` (goto) to a `-` menu; `'` in a picker brings back the last one of its kind ([ADR last-picker](adr/last-picker.md)); `space '` searches the files for the selection, and `'` is `*` without Shift; `C-c` toggles comments (line, else block); `<` / `>` indent by a level that comes
 from `.editorconfig`, the file's text or the language ([ADR indentation](adr/indentation.md)); language-server
@@ -405,7 +412,7 @@ clipboard, picker actions, the jumplist and global search.
 - **Ideas, roughly by value:**
   0. Plugin API follow-ups (`docs/PLUGIN-API.md`): `him --update`, and a real run of a
      personal build (needs the network).
-  1. Regex search and `S` (split on a pattern), on `Him.Regex`.
+  1. Regex patterns in global search (`space /`); a regex preview while typing `K` / `A-K`.
   2. Incremental tree-sitter parsing (the buffer's `changeBetween` is ready) and
      injections.
   3. Detecting files changed on disk.
