@@ -19,7 +19,7 @@ drawInfo theme ed area cursor f = case edInfo ed <|> edPopup ed of
   Just box | rectHeight area >= 3 && rectWidth area >= 8 -> draw box
   _ -> f
   where
-    draw (InfoBox title rows place selected) =
+    draw (InfoBox title rows place selected isMenu) =
       let maxRows = rectHeight area - 2
           -- When the rows do not fit, scroll so the selected one shows.
           (skip, shown)
@@ -49,13 +49,16 @@ drawInfo theme ed area cursor f = case edInfo ed <|> edPopup ed of
           titled = T.take inner (" " <> title <> " ")
           border l r fill t = l <> t <> T.replicate (inner - T.length t) fill <> r
           line (k, d) = T.take inner (" " <> k <> T.replicate (keyW - T.length k) " " <> (if T.null d then "" else "  " <> d))
+          (boxStyle, selectedStyle, keyStyle)
+            | isMenu = (themeMenu theme, themeMenuSelected theme, themeMenu theme)
+            | otherwise = (themePopup theme, themePopupSelected theme, themePopupKey theme)
           lines' =
-            [(top, border "┌" "┐" "─" titled, themePopup theme)]
-              <> [(top + 1 + i, border "│" "│" " " (line r), themePopup theme) | (i, r) <- zip [0 ..] shown]
-              <> [(top + h - 1, border "└" "┘" "─" "", themePopup theme)]
-          selectedRows = [(top + 1 + i, border "" "" " " (line r), themePopupSelected theme) | (i, r) <- zip [0 ..] shown, isSelected i]
+            [(top, border "┌" "┐" "─" titled, boxStyle)]
+              <> [(top + 1 + i, border "│" "│" " " (line r), boxStyle) | (i, r) <- zip [0 ..] shown]
+              <> [(top + h - 1, border "└" "┘" "─" "", boxStyle)]
+          selectedRows = [(top + 1 + i, border "" "" " " (line r), selectedStyle) | (i, r) <- zip [0 ..] shown, isSelected i]
           drawn = foldl' (\fr (row, t, st) -> putText row left st t fr) f lines'
           highlighted = foldl' (\fr (row, t, st) -> putText row (left + 1) st t fr) drawn selectedRows
-          keys = [(top + 1 + i, k, if isSelected i then themePopupSelected theme else themePopupKey theme) | (i, (k, _)) <- zip [0 ..] shown]
+          keys = [(top + 1 + i, k, if isSelected i then selectedStyle else keyStyle) | (i, (k, _)) <- zip [0 ..] shown]
           withKeys = foldl' (\fr (row, k, st) -> putText row (left + 2) st (T.take (inner - 1) k) fr) highlighted keys
        in forgetRows top h withKeys

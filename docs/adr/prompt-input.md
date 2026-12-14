@@ -21,6 +21,20 @@ end: fixing the start of a long command meant deleting it all.
   path, a theme, a name) are listed in the info box (`liveCompletions`). `tab`
   extends to their common prefix, or steps through them, as before. They are not
   listed while the cursor is inside the line or while walking the history.
+  - **One list:** the box lists the candidates, and `tab` steps through that same list,
+    highlighting the one on the line. Before, `tab` switched from commands with their
+    descriptions to a bare list of every alias.
+  - **Rows:** a command is one row (its names and description). It goes on the line by
+    the first of its names that starts with what was typed. A setting's row carries
+    its description.
+  - **Style:** the box is a menu (`infoMenu`), drawn as `ui.menu` with
+    `ui.menu.selected`, like the LSP completion menu. Themes such as gruvbox give
+    `ui.popup` and `ui.menu.selected` the same background, so on a popup the chosen
+    row did not stand out. A theme that does not tell them apart gets a reversed row.
+  - **A plugin:** the list is the built-in `command-menu` plugin (default on, ADR
+    git-and-lsp-as-plugins). It has no hooks of its own: `Session.afterKey` and
+    `Info.refreshInfo` check `pluginOn commandMenuName`. Off, nothing is listed and no
+    box is shown on the `:` line; `tab` still completes and cycles, on the line only.
 
 *Alternatives:*
 - Modal editing in prompts (normal mode on the line). `esc` leaving the prompt is

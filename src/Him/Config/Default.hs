@@ -59,7 +59,7 @@ import Him.Syntax.TreeSitter (treeSitter)
 -- | Every plugin there is (ADR git-and-lsp-as-plugins): the built-in ones, then the contrib
 -- collection (ADR plugin-api), in the order their hooks run.
 plugins :: [Plugin]
-plugins = [Git.gitPlugin, Lsp.lspPlugin, Repl.replPlugin, Chat.chatPlugin] <> contribPlugins
+plugins = [Git.gitPlugin, Lsp.lspPlugin, Repl.replPlugin, Chat.chatPlugin, CommandLine.commandMenuPlugin] <> contribPlugins
 
 -- | All of them switched on (the default).
 allPlugins :: Set.Set Text

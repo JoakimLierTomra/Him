@@ -8,6 +8,8 @@ and this project adheres to the
 
 ## Unreleased
 
+- The list under the `:` line is the built-in `command-menu` plugin (on by default). `command-menu = false` under `[plugins]`, or `:plugin-disable command-menu`, gives a minimal him: no popup, while `tab` still completes and cycles on the line.
+- `tab` on the `:` line steps through the listed candidates, highlighted, and the list stays as it was: one row per command (its names and description), settings with their descriptions. Completion menus (the `:` line's, LSP completion) are drawn as `ui.menu`, so the chosen row stands out in themes like gruvbox.
 - `:set <setting> <value>` changes a setting for this session (`:set rulers [80, 120]`, `:set cursorline=true`, `:set line-number relative`); without a value it shows the setting. `:toggle <setting>` switches a flag or steps through a choice. The `:` line completes setting names and their values.
 - `cursorline = true` highlights the lines with a cursor (`ui.cursorline.primary` / `.secondary`), and `rulers = [80, 120]` marks columns (`ui.virtual.ruler`), as in Helix.
 - **More languages:** about 110, taken from Helix's list.

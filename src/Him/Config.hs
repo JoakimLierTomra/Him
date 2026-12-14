@@ -8,6 +8,7 @@ module Him.Config
   ( Config (..)
   , Plugin (..)
   , plugin
+  , pluginOn
   , Bindings
   , buildConfig
   , withKeyHints
@@ -109,6 +110,10 @@ data Plugin = Plugin
   , plDisable :: EditorM ()
   -- ^ Switched off while running: stop its work and clear its state.
   }
+
+-- | Whether the plugin with this name is switched on.
+pluginOn :: Text -> Config -> Bool
+pluginOn name = any ((== name) . plName) . cfgPlugins
 
 -- | A plugin that adds nothing yet; fill in what it has.
 plugin :: Text -> Text -> Plugin

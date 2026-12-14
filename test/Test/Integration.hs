@@ -37,6 +37,7 @@ import System.Exit (ExitCode (..))
 import Him.Directory (entriesIn, entryAt)
 import Him.Key
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Him.Json (Value (..))
 import Him.Lsp.Protocol (Diagnostic (..), Severity (..))
 import Him.Lsp.State (LspState (..))
@@ -186,6 +187,13 @@ integrationTests = do
   infoReplaceWith <- typeKeys "m r (" (start "(abc)")
   completeName <- typeKeys ": b u f f e r - n tab" (start "abc")
   completeMany <- typeKeys ": w r i tab" (start "abc")
+  emptyListed <- typeKeys ":" (start "abc")
+  emptyTwice <- typeKeys ": tab tab" (start "abc")
+  -- Without the command-menu plugin: nothing listed, tab still completes.
+  menuless <- either (fail . T.unpack) pure (configWith (Set.delete "command-menu" defaultPlugins) Map.empty)
+  let menulessKeys ks ed = foldlM (\e k -> execStateT (handleEvent menuless (EvKey k)) e) ed (fromMaybe (error ("bad keys: " <> show ks)) (parseKeys ks))
+  noMenuTyped <- menulessKeys ": w r" (start "abc")
+  noMenuTab <- menulessKeys ": w r i tab tab" (start "abc")
   cycleOnce <- typeKeys ": w r i tab tab" (start "abc")
   cycleTwice <- typeKeys ": w r i tab tab tab" (start "abc")
   cycleBack <- typeKeys ": w r i tab S-tab" (start "abc")
@@ -351,7 +359,12 @@ integrationTests = do
         assertEqual (Just ["open, o, edit, e"]) (map fst . infoRows <$> edInfo infoArgs)
     , test "tab completes a unique command" (assertEqual "buffer-next " (edCmdLine completeName))
     , test "tab extends to the common prefix and lists candidates" $
-        assertEqual ("write", Just ["write", "write-quit", "write-all", "write-quit-all"]) (edCmdLine completeMany, ccShown <$> edCompletions completeMany)
+        assertEqual ("write", Just ["write, w", "write-quit, wq, x", "write-all, wa", "write-quit-all, wqa, xa"]) (edCmdLine completeMany, map fst . ccRows <$> edCompletions completeMany)
+    , test "tab on an empty : line steps through the commands, highlighted in the same list" $
+        let box e = (\b -> (infoRows b, infoMenu b)) <$> edInfo e
+         in assertEqual ("quit ", Just (Just 1), True) (edCmdLine emptyTwice, infoSelected <$> edInfo emptyTwice, box emptyListed == box emptyTwice)
+    , test "without the command-menu plugin nothing is listed, and tab still cycles" $
+        assertEqual (Nothing, Nothing, "write ") (edInfo noMenuTyped, edInfo noMenuTab, edCmdLine noMenuTab)
     , test "tab again puts the first candidate on the line" $
         assertEqual ("write ", Just (Just 0)) (edCmdLine cycleOnce, ccSelected <$> edCompletions cycleOnce)
     , test "tab cycles to the next candidate" (assertEqual "write-quit " (edCmdLine cycleTwice))
@@ -359,7 +372,7 @@ integrationTests = do
     , test "cycling wraps around" (assertEqual "write " (edCmdLine cycleWrap))
     , test "typing ends the cycle" (assertEqual ("write-quit a", Nothing) (edCmdLine cycleTyped, ccSelected =<< edCompletions cycleTyped))
     , test "arguments are listed as they are typed" $
-        assertEqual (True, Just "complete") (maybe False (elem "src/" . ccShown) (edCompletions clLiveArgs), infoTitle <$> edInfo clLiveArgs)
+        assertEqual (True, Just "complete") (maybe False (elem "src/" . map fst . ccRows) (edCompletions clLiveArgs), infoTitle <$> edInfo clLiveArgs)
     , test "left / right move the cursor; typing inserts there" (assertEqual ("axbc", 2) (edCmdLine clCursorEdit, edCmdCursor clCursorEdit))
     , test "home / end go to the line's ends" (assertEqual "xabcy" (edCmdLine clCursorHome))
     , test "C-w deletes the word before the cursor" (assertEqual "one " (edCmdLine clWordDelete))

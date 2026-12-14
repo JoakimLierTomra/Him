@@ -150,7 +150,7 @@ popupRegisters :: EditorM ()
 popupRegisters =
   gets registerRows >>= \case
     [] -> info "no registers yet (y yanks into \", \" a y into a)"
-    rows -> modify' (\e -> e {edPopup = Just (InfoBox "registers" rows BottomRight Nothing)})
+    rows -> modify' (\e -> e {edPopup = Just (InfoBox "registers" rows BottomRight Nothing False)})
 
 -- | Copy to the clipboard (the 'ClipboardSet' effect).
 clipboardSet :: [ClipboardProvider] -> Char -> [Text] -> EditorM ()

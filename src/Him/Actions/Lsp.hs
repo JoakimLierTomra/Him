@@ -240,7 +240,7 @@ answered :: Pending -> Value -> EditorM ()
 answered pending value = case pending of
   PendingHover -> case parseHover value of
     [] -> info "no documentation here"
-    ls -> modify' (\e -> e {edPopup = Just (InfoBox "hover" [(l, "") | l <- take (optHoverLines (edOptions e)) ls] AtCursor Nothing)})
+    ls -> modify' (\e -> e {edPopup = Just (InfoBox "hover" [(l, "") | l <- take (optHoverLines (edOptions e)) ls] AtCursor Nothing False)})
   PendingLocations title -> goToLocations title (parseLocations value)
   PendingCompletion doc _ start -> do
     ed <- get
@@ -283,7 +283,7 @@ answered pending value = case pending of
   PendingResolve -> runCodeAction value
   PendingSignature -> case signatureLines value of
     [] -> pure ()
-    ls -> modify' (\e -> e {edPopup = Just (InfoBox "signature" [(l, "") | l <- ls] AboveCursor Nothing)})
+    ls -> modify' (\e -> e {edPopup = Just (InfoBox "signature" [(l, "") | l <- ls] AboveCursor Nothing False)})
   PendingSymbols file -> do
     enc <- currentEncoding
     case symbols value of

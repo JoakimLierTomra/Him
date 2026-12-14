@@ -4,6 +4,8 @@ module Him.Actions.CommandLine
   ( actions
   , cmdlineInsert
   , liveCompletions
+  , commandMenuPlugin
+  , commandMenuName
   ) where
 
 import Control.Exception (IOException, try)
@@ -17,6 +19,8 @@ import Data.Text qualified as T
 import System.Directory (doesDirectoryExist, listDirectory)
 import Him.Action
 import Him.EditorM
+import Him.Config (Plugin, plugin)
+import Him.Info (commandMenuName)
 import Him.Actions.Directory (runFileAction)
 import Him.Actions.Lsp qualified as Lsp
 import Him.Actions.Picker (editQuery)
@@ -30,6 +34,12 @@ import Him.Theme.Load (themeNames)
 import Him.Mode (Mode (..))
 import Him.Json (Value (..))
 import Him.Options (OptionSpec (..), optionSpecs)
+
+-- | The list of choices under the @:@ line (ADR prompt-input). The core
+-- shows it while this is on; without it, @tab@ still completes and cycles
+-- on the line, with nothing listed.
+commandMenuPlugin :: Plugin
+commandMenuPlugin = plugin commandMenuName "The list of commands and candidates under the : line"
 
 actions :: [ExCommand] -> [Action]
 actions exTable =
@@ -191,28 +201,29 @@ candidatesFor exTable line = do
       (before, arg) = T.breakOnEnd " " line
       command = find ((name `elem`) . exNames) exTable
       starting = filter (arg `T.isPrefixOf`)
-  cs <-
+      plain cs = [(c, (shortName c, "")) | c <- cs]
+  (from, candidates) <-
     if T.null rest
-      then pure ("", [n <> " " | c <- exTable, n <- exNames c, name `T.isPrefixOf` n])
+      then -- One row per command, put on the line by the first of its names
+      -- the typed text starts.
+        pure ("", [(n <> " ", (T.intercalate ", " (exNames c), exDoc c)) | c <- exTable, n : _ <- [filter (name `T.isPrefixOf`) (exNames c)]])
       else case exArgs <$> command of
-        Just PathArgs -> (before,) <$> liftIO (completePath (T.unpack arg))
-        Just (NameArgs names) -> pure (before, starting names)
-        Just ThemeArgs -> (before,) . starting <$> liftIO themeNames
-        Just SettingArgs -> pure (before, starting (settingCandidates (T.words rest) arg))
+        Just PathArgs -> (before,) . plain <$> liftIO (completePath (T.unpack arg))
+        Just (NameArgs names) -> pure (before, plain (starting names))
+        Just ThemeArgs -> (before,) . plain . starting <$> liftIO themeNames
+        Just SettingArgs -> pure (before, [(c, (c, doc)) | (c, doc) <- settingCandidates (T.words rest) arg, arg `T.isPrefixOf` c])
         _ -> pure (before, [])
-  let (from, candidates) = cs
-  pure (CmdCompletions from candidates (map shortName candidates) Nothing)
+  pure (CmdCompletions from (map fst candidates) (map snd candidates) Nothing)
   where
-    -- A command name without its trailing space; a path's last component.
-    shortName c =
-      let t = T.strip c
-          dir = "/" `T.isSuffixOf` t
+    -- A path's last component.
+    shortName t =
+      let dir = "/" `T.isSuffixOf` t
           base = T.takeWhileEnd (/= '/') (T.dropWhileEnd (== '/') t)
        in base <> if dir then "/" else ""
 
--- | A setting's key, then its values when it has few (a flag's, a
--- choice's).
-settingCandidates :: [T.Text] -> T.Text -> [T.Text]
+-- | A setting's key (with its description), then its values when it has
+-- few (a flag's, a choice's).
+settingCandidates :: [T.Text] -> T.Text -> [(T.Text, T.Text)]
 settingCandidates typed arg = case (typed, T.null arg) of
   ([], _) -> keys
   ([_], False) -> keys
@@ -220,9 +231,9 @@ settingCandidates typed arg = case (typed, T.null arg) of
   ([key, _], False) -> values key
   _ -> []
   where
-    keys = map osKey optionSpecs
+    keys = [(osKey s, osDoc s) | s <- optionSpecs]
     values key =
-      [ case v of JBool b -> if b then "true" else "false"; JString t -> t; _ -> ""
+      [ (case v of JBool b -> if b then "true" else "false"; JString t -> t; _ -> "", "")
       | spec <- optionSpecs
       , osKey spec == fromMaybe key (T.stripPrefix "editor." key)
       , v <- osValues spec

@@ -48,6 +48,10 @@ data Theme = Theme
   , themePopup :: Style
   , themePopupKey :: Style
   , themePopupSelected :: Style
+  , themeMenu :: Style
+  -- ^ A menu to choose from (completions): @ui.menu@, else the popups'.
+  , themeMenuSelected :: Style
+  -- ^ Its chosen row: @ui.menu.selected@ over it.
   , themePopupDetail :: Style
   -- ^ Only its foreground is used, over the row's background.
   , themeGitSign :: SignKind -> Bool -> Style
@@ -129,6 +133,8 @@ fromScopes name scopes =
     , themePopup = popup
     , themePopupKey = popup `patchStyle` fromMaybe (foreground (get "ui.text.focus")) {styleBold = True} (exact "ui.popup.key")
     , themePopupSelected = popup `patchStyle` get "ui.menu.selected"
+    , themeMenu = menu
+    , themeMenuSelected = menuSelected
     , themePopupDetail = foreground (fromMaybe (get "comment") (exact "ui.text.inactive"))
     , themeGitSign = gitSign
     , themeDiagnostic = get . severityName
@@ -155,6 +161,11 @@ fromScopes name scopes =
     foreground st = st {styleBg = DefaultColor}
     background st = defaultStyle {styleBg = styleBg st}
     popup = text `patchStyle` get "ui.popup"
+    menu = popup `patchStyle` fromMaybe defaultStyle (exact "ui.menu")
+    -- Reversed when the theme would not tell it from the other rows.
+    menuSelected =
+      let st = menu `patchStyle` get "ui.menu.selected"
+       in if styleBg st == styleBg menu && styleFg st == styleFg menu then st {styleReverse = True} else st
     statusLine = get "ui.statusline"
     modeStyle m =
       let (own, base) = case m of

@@ -455,7 +455,7 @@ fullName name = (\p -> p <> ":" <> name) <$> pluginName
 -- | A box with a title and rows (a name and a description), until the
 -- next key.
 showPopup :: Text -> [(Text, Text)] -> PluginM s ()
-showPopup title rows = liftEditor (modify' (\e -> e {edPopup = Just (InfoBox title rows BottomRight Nothing)}))
+showPopup title rows = liftEditor (modify' (\e -> e {edPopup = Just (InfoBox title rows BottomRight Nothing False)}))
 
 -- | Show text in a read-only buffer of this name (made the first time,
 -- its text replaced after), in the focused window.

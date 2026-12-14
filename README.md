@@ -78,6 +78,8 @@ stack install                # build and install the built binary
     in the editor with the lines they remove, and nothing is written until you keep
     them. With the cursor on a change, `space c a` / `space c d` keep or discard it
     (in any order); `space c n` / `space c p` move between them, `space c A` / `space c D` do all.
+  - **command-menu:** the list of commands and candidates under the `:` line. Off,
+    `tab` still completes and cycles on the line, with no popup.
   - **contrib**, off until switched on: `wordcount`, `recent-files` (`space o`),
     `magit` (`space g g`: a magit-like status buffer; `s` / `u` stage and
     unstage files, hunks or the selected lines, `tab` shows hunks, `c` commits) and `tetris` (`:tetris`).

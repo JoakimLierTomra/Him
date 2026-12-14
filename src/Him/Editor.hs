@@ -120,6 +120,8 @@ data InfoBox = InfoBox
   , infoPlace :: !InfoPlace
   , infoSelected :: !(Maybe Int)
   -- ^ The highlighted row, if any.
+  , infoMenu :: !Bool
+  -- ^ A menu to choose from (drawn as @ui.menu@), not information.
   }
   deriving stock (Eq, Show)
 
@@ -130,8 +132,9 @@ data CmdCompletions = CmdCompletions
   -- ^ The line before the completed word.
   , ccCandidates :: ![Text]
   -- ^ What each candidate puts after 'ccBefore'.
-  , ccShown :: ![Text]
-  -- ^ The candidates as listed (a path's last component).
+  , ccRows :: ![(Text, Text)]
+  -- ^ The candidates as listed (a command with its aliases, a path's last
+  -- component), with what they are.
   , ccSelected :: !(Maybe Int)
   -- ^ The candidate on the line; none before the first cycle.
   }

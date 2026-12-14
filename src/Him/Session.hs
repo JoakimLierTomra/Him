@@ -31,7 +31,7 @@ import Him.Action (Bound (..), bindInvocation)
 import Him.Effect (Effect (..), JobResult (..))
 import Him.EditorM (failWith, request)
 import Him.EditorM qualified as Command
-import Him.Config (Config (..), Plugin (..))
+import Him.Config (Config (..), Plugin (..), pluginOn)
 import Him.Config.Default (configWithPlugins, defaultPluginsOf, plugins)
 import Him.Document (Document (..), newDocument)
 import Him.History qualified as History
@@ -42,7 +42,7 @@ import Him.Actions.Picker qualified as Picker
 import Him.Actions.CommandLine (liveCompletions)
 import Him.Actions.Jump qualified as Jump
 import Him.Actions.Syntax qualified as Syntax
-import Him.Info (refreshInfo)
+import Him.Info (commandMenuName, refreshInfo)
 import Him.UserConfig (UserConfig (..), applyUserConfigIn, configPath, defaultConfigTextFor, emptyUserConfig, loadUserConfigWith)
 import Control.Monad.IO.Class (liftIO)
 import System.Directory (doesFileExist)
@@ -202,7 +202,7 @@ afterKey config = do
   runEffects config
   commitOutsideInsert
   housekeeping config
-  liveCompletions (cfgExCommands config)
+  when (pluginOn commandMenuName config) $ liveCompletions (cfgExCommands config)
   modify' (refreshInfo config)
 
 -- | Keep the current document's background state current (highlighting,

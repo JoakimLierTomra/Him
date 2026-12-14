@@ -34,7 +34,7 @@ drawCompletion theme ed area cursor f = case (edCompletion ed, cursor) of
           below = cr + 1
           top = if below + rows <= rectRow area + rectHeight area then below else max (rectRow area) (cr - rows)
           left = max (rectCol area) (min cc (rectCol area + rectWidth area - w))
-          rowStyle i = if Just i == sel then themePopupSelected theme else themePopup theme
+          rowStyle i = if Just i == sel then themeMenuSelected theme else themeMenu theme
           line i item =
             let label = T.justifyLeft labelW ' ' (T.take labelW (ciLabel item))
                 detail = T.take detailW (ciDetail item)

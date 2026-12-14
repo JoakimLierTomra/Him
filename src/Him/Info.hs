@@ -9,6 +9,7 @@ module Him.Info
   ( refreshInfo
   , keyInfo
   , exInfo
+  , commandMenuName
   , registerRows
   , awaitInfo
   ) where
@@ -17,7 +18,7 @@ import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Text qualified as T
 import Him.Action
-import Him.Config (Config (..))
+import Him.Config (Config (..), pluginOn)
 import Him.Editor
 import Him.Ex (ExCommand (..))
 import Him.Key (showKey, showKeys)
@@ -30,11 +31,15 @@ refreshInfo config ed = ed {edInfo = box}
   where
     box = case (edPending ed, edMode ed, edPrompt ed) of
       _ | Just w <- edAwait ed, w `elem` [AwaitRegister, AwaitInsertRegister] ->
-            Just (InfoBox "registers" (registerRows ed <> specials) BottomRight Nothing)
+            Just (InfoBox "registers" (registerRows ed <> specials) BottomRight Nothing False)
       _ | Just w <- edAwait ed, Just b <- awaitInfo w -> Just b
       (_ : _, _, _) -> keyInfo config ed
-      ([], CmdLine, ExPrompt _) -> exInfo (cfgExCommands config) ed
+      ([], CmdLine, ExPrompt _) | pluginOn commandMenuName config -> exInfo (cfgExCommands config) ed
       _ -> Nothing
+
+-- | The plugin that shows the @:@ line's list ("Him.Actions.CommandLine").
+commandMenuName :: T.Text
+commandMenuName = "command-menu"
 
 -- | The keys that can follow the pending ones.
 keyInfo :: Config -> Editor -> Maybe InfoBox
@@ -47,6 +52,7 @@ keyInfo config ed = do
       , infoRows = [(showKey k, describe k b) | (k, b) <- children sub]
       , infoPlace = BottomRight
       , infoSelected = Nothing
+      , infoMenu = False
       }
   where
     pending = edPending ed
@@ -60,25 +66,23 @@ keyInfo config ed = do
         | otherwise -> actDoc a <> " (" <> T.unwords (invArgs inv) <> ")"
       Nothing -> renderInvocation inv
 
--- | While the command name is typed: the commands it could be. After it:
--- the candidates for the argument being typed, or the command's
--- description. While @tab@ steps through candidates: those, the one on
--- the line highlighted.
+-- | The candidates for the word being typed: the commands it could be,
+-- or the argument's. @tab@ steps through the same list, the one on the line
+-- highlighted. Without candidates: the command's description.
 exInfo :: [ExCommand] -> Editor -> Maybe InfoBox
 exInfo table ed
-  | Just cc <- edCompletions ed, Just _ <- ccSelected cc = completeBox cc
+  | Just cc <- edCompletions ed, not (null (ccRows cc)) = completeBox cc
   | T.null rest = case matching of
       [] -> Nothing
-      cs -> Just (InfoBox "commands" (map row cs) BottomLeft Nothing)
-  | Just cc <- edCompletions ed, not (null (ccShown cc)) = completeBox cc
+      cs -> Just (InfoBox "commands" (map row cs) BottomLeft Nothing True)
   | otherwise = case [c | c <- table, name `elem` exNames c] of
-      c : _ -> Just (InfoBox "command" [row c] BottomLeft Nothing)
+      c : _ -> Just (InfoBox "command" [row c] BottomLeft Nothing False)
       [] -> Nothing
   where
     (name, rest) = T.break (== ' ') (edCmdLine ed)
     matching = [c | c <- table, any (name `T.isPrefixOf`) (exNames c)]
     row c = (T.intercalate ", " (exNames c), exDoc c)
-    completeBox cc = Just (InfoBox "complete" [(c, "") | c <- ccShown cc] BottomLeft (ccSelected cc))
+    completeBox cc = Just (InfoBox (if T.null rest then "commands" else "complete") (ccRows cc) BottomLeft (ccSelected cc) True)
 
 -- | While match mode waits for a key (@m i@, @m a@, @m s@, @m d@, @m r@):
 -- the keys it takes. A find (@f@, @t@) and @r@ take any character, so they
@@ -98,7 +102,7 @@ awaitInfo = \case
   where
     closest = ('m', "the closest pair")
     other = ('…', "any other character, on both sides")
-    box title keys = Just (InfoBox title [(T.singleton k, doc) | (k, doc) <- keys] BottomRight Nothing)
+    box title keys = Just (InfoBox title [(T.singleton k, doc) | (k, doc) <- keys] BottomRight Nothing False)
 
 -- | The registers that hold something, @\"@ first, each with the start of
 -- its text (a register yanked from several ranges says how many).
