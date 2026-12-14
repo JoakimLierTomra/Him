@@ -156,6 +156,8 @@ integrationTests = do
   dotLines <- mapM (uncurry textAfter) [("1\n2\n3", "x d x ."), ("abcd", "d 2 .")]
   dotInsert <- textAfter "ab\ncd" "A X esc j ."
   dotUndone <- textAfter "a\nb\nc" "x d u ."
+  macro <- typeKeys "Q A ; esc j Q 2 q" (start "a\nb\nc\nd")
+  macroNamed <- textAfter "a\nb" "\" m Q A ! esc j Q \" m q"
   splitOn <- typeKeys "% S , ret" (start "a,bb,c")
   kept <- mapM (\ks -> rangeCount . docSelection . edDoc <$> typeKeys ks (start "a,bb,c")) ["% S , ret K b ret", "% S , ret A-K b ret", "% S , ret K ! b ret"]
   regexSearch <- selectionAfter "abbbc" "/ b + ret"
@@ -338,6 +340,9 @@ integrationTests = do
     , test ". repeats the last change on the selection, with a count" (assertEqual ["3", "d"] dotLines)
     , test ". repeats what was typed in insert mode" (assertEqual "abX\ncdX" dotInsert)
     , test ". does not repeat undo" (assertEqual "b\nc" dotUndone)
+    , test "Q records a macro into @, q replays it (with a count)" $
+        assertEqual ("a;\nb;\nc;\nd", Just ["A ; esc j"]) (B.toText (docBuffer (edDoc macro)), Map.lookup '@' (edRegisters macro))
+    , test "a macro in a chosen register" (assertEqual "a!\nb!" macroNamed)
     , test "S splits the selection on a pattern" $
         assertEqual [Range (Pos 0 0) (Pos 0 0) Nothing, Range (Pos 0 2) (Pos 0 3) Nothing, Range (Pos 0 5) (Pos 0 6) Nothing] (ranges (docSelection (edDoc splitOn)))
     , test "K keeps matching ranges, A-K removes them, K ! keeps the others" (assertEqual [1, 2, 2] kept)

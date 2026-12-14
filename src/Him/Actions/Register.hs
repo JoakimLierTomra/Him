@@ -26,7 +26,8 @@ import Him.Action
 import Him.Clipboard (ClipboardKind (..), ClipboardProvider (..), chooseProvider, joinValues)
 import Him.Document (Document (..))
 import Him.Edit (Edit, insertAtHead, pasteAfter, pasteBefore, replaceWith, selectionText)
-import Him.Editor (Await (..), Editor (..), InfoBox (..), InfoPlace (..))
+import Him.Editor (Await (..), CommandLog (..), Editor (..), InfoBox (..), InfoPlace (..))
+import Him.Key (parseKeys, showKeys)
 import Him.EditorM
 import Him.Effect (Effect (..), RegisterUse (..))
 import Him.Ex (ExArgs (..), ExCommand (..))
@@ -54,6 +55,25 @@ actions =
       notRepeatable
       keys <- gets edLastChange
       if null keys then failWith "no change to repeat" else request (ReplayKeys (concat (replicate n keys)))
+  , simple "record_macro" GEditing "Start recording keys into the selected register (default @); again: stop" $ do
+      notRepeatable
+      gets edRecording >>= \case
+        Just (r, ks) -> do
+          -- Without the keys of this command (Q, or "a Q).
+          done <- gets (length . clKeys . edCommandLog)
+          let keys = reverse (drop done ks)
+          modify' (\e -> e {edRecording = Nothing, edRegisters = Map.insert r [showKeys keys] (edRegisters e)})
+          info ("recorded " <> T.pack (show (length keys)) <> " keys into register " <> T.singleton r)
+        Nothing -> do
+          r <- gets (fromMaybe macroRegister . edSelectedRegister)
+          modify' (\e -> e {edRecording = Just (r, [])})
+          info ("recording into register " <> T.singleton r <> " (Q stops)")
+  , action "replay_macro" GEditing "Replay the keys recorded in the selected register (default @), <count> times" count $ \n -> do
+      notRepeatable
+      r <- gets (fromMaybe macroRegister . edSelectedRegister)
+      gets (Map.lookup r . edRegisters) >>= \case
+        Just (t : _) | Just keys <- parseKeys t, not (null keys) -> request (ReplayKeys (concat (replicate n keys)))
+        _ -> failWith ("no macro in register " <> T.singleton r)
   ]
 
 exCommands :: [ExCommand]
@@ -68,6 +88,10 @@ exCommands =
         modify' (\e -> e {edRegisters = foldr Map.delete (edRegisters e) cs})
         info ("cleared " <> T.unwords [T.singleton c | c <- cs])
   ]
+
+-- | Where @Q@ records and @q@ replays from without a chosen register.
+macroRegister :: Char
+macroRegister = '@'
 
 count :: ArgSpec Int
 count = max 1 <$> optional "1" 1 (int "count")

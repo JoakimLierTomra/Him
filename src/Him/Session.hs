@@ -136,7 +136,8 @@ logged key run =
       modify' $ \e ->
         let cl = edCommandLog e
          in e
-              { edCommandLog = if null (clKeys cl) then CommandLog [key] (docStamp e) False else cl {clKeys = key : clKeys cl}
+              { edRecording = fmap (fmap (key :)) (edRecording e)
+              , edCommandLog = if null (clKeys cl) then CommandLog [key] (docStamp e) False else cl {clKeys = key : clKeys cl}
               }
       run
       modify' finishCommand

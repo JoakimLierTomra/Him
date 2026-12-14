@@ -168,6 +168,8 @@ normalBindings =
        , ("C-x", "decrement")
        , ("esc", "clear_search_highlight")
        , (".", "repeat_last_change")
+       , ("Q", "record_macro")
+       , ("q", "replay_macro")
        , (";", "collapse_selection")
        , ("%", "select_all")
        , ("s", "select_matches")

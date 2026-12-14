@@ -282,6 +282,9 @@ data Editor = Editor
   , edLastChange :: ![Key]
   -- ^ The keys of the last command that changed text, with what was typed
   -- in the insert mode it entered: what @.@ replays.
+  , edRecording :: !(Maybe (Char, [Key]))
+  -- ^ The register a macro is being recorded into (@Q@), and its keys so
+  -- far, newest first.
   , edReplaying :: !Int
   -- ^ How deep in replaying keys (@.@ or @q@) we are: replayed keys are
   -- not recorded again.
@@ -350,6 +353,7 @@ newEditor size doc =
     , edSearchHighlight = False
     , edCommandLog = CommandLog [] (0, 0) False
     , edLastChange = []
+    , edRecording = Nothing
     , edReplaying = 0
     , edJumps = IntMap.empty
     , edJumpTexts = IntMap.empty
