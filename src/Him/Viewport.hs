@@ -40,6 +40,8 @@ gutterWidth ed = case docKind (edDoc ed) of
   ChatDoc _ -> 1
   -- A terminal's screen takes the whole width (ADR terminal).
   TermDoc _ -> 0
+  -- An image takes its window's whole width (ADR images).
+  ImageDoc _ -> 0
   _ -> signLane ed + numbers + 1
   where
     numbers = case optLineNumbers (edOptions ed) of

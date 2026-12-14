@@ -4,6 +4,7 @@ module Him.Render.Frame
   ( Cell (..)
   , Frame (..)
   , Rect (..)
+  , FrameImage (..)
   , continuation
   , blankCell
   , RowKey (..)
@@ -97,6 +98,18 @@ data Frame = Frame
   , frameColors :: !(Color, Color)
   -- ^ The terminal's default foreground and background meanwhile (the
   -- theme's); cells in the default style show them.
+  , frameImages :: ![FrameImage]
+  -- ^ Images a front end that can draw them shows over the cells (ADR
+  -- images); others show the cells.
+  }
+  deriving stock (Eq, Show)
+
+-- | An image file shown in a region, except in the cells popups cover
+-- (screen positions, as @(row, col)@).
+data FrameImage = FrameImage
+  { fiRect :: !Rect
+  , fiFile :: !FilePath
+  , fiCovered :: ![(Int, Int)]
   }
   deriving stock (Eq, Show)
 
@@ -111,7 +124,7 @@ data Rect = Rect
 
 blankFrame :: Int -> Int -> Frame
 blankFrame rows cols =
-  Frame rows cols (Seq.replicate rows (Seq.replicate cols blankCell)) Nothing CursorBlock Map.empty Nothing (DefaultColor, DefaultColor)
+  Frame rows cols (Seq.replicate rows (Seq.replicate cols blankCell)) Nothing CursorBlock Map.empty Nothing (DefaultColor, DefaultColor) []
 
 -- | Copy @width@ cells at column @col@ from row @srcRow@ of another frame
 -- (of the same size) to row @row@: one slice and one splice.

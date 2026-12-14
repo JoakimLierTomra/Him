@@ -190,8 +190,8 @@ optionSpecs =
   , bool "picker.preview" "show the file beside the list" optPreview (\v o -> o {optPreview = v})
   , int "picker.preview-min-width" "narrowest picker that still shows the preview" 0 optPreviewMinWidth (\v o -> o {optPreviewMinWidth = v})
   , int "picker.preview-max-size" "bytes; larger files are not previewed" 0 optPreviewMaxSize (\v o -> o {optPreviewMaxSize = v})
-  , text "gui.font" "the font of him-gui, as a fontconfig pattern (e.g. \"DejaVu Sans Mono\"; read at startup)" optGuiFont (\v o -> o {optGuiFont = v})
-  , int "gui.font-size" "the font size of him-gui in pixels (read at startup)" 4 optGuiFontSize (\v o -> o {optGuiFontSize = v})
+  , text "gui.font" "the font of him-gui, as a fontconfig pattern (e.g. \"DejaVu Sans Mono\")" optGuiFont (\v o -> o {optGuiFont = v})
+  , int "gui.font-size" "the font size of him-gui in pixels (C-+ / C-- / C-0 change it)" 4 optGuiFontSize (\v o -> o {optGuiFontSize = v})
   ]
   where
     int :: Text -> Text -> Int -> (Options -> Int) -> (Int -> Options -> Options) -> OptionSpec

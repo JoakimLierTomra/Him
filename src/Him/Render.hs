@@ -10,6 +10,9 @@ module Him.Render
   ) where
 
 import Him.Editor (Editor (..), windowBoxes, windowEditor)
+import Him.Document (DocKind (..), Document (..))
+import Him.Image (ImageInfo (..))
+import Data.Sequence qualified as Seq
 import Him.Window (Box (..))
 import Him.Mode (Mode (..))
 import Him.Options (CursorKind (..), Options (..), cursorKindFor)
@@ -63,7 +66,7 @@ layout ed = case [l | l <- windowLayouts ed, layoutWindow l == edFocus ed] of
 -- reused (see "Him.Render.TextArea").
 render :: Theme -> Maybe Frame -> Editor -> Frame
 render theme prev ed =
-  frame {frameCursor = cursor, frameCursorShape = shape, frameScroll = scroll, frameColors = (themeForeground theme, themeBackground theme)}
+  frame {frameCursor = cursor, frameCursorShape = shape, frameScroll = scroll, frameColors = (themeForeground theme, themeBackground theme), frameImages = images}
   where
     (rows, cols) = edSize ed
     focused = layout ed
@@ -83,7 +86,17 @@ render theme prev ed =
         . drawInfo theme ed overlay (cursorPosition ed textR)
         . drawCompletion theme ed overlay (cursorPosition ed textR)
         . drawBorders
-        $ foldl' drawWindow (blankFrame rows cols) (windowLayouts ed)
+        $ windows
+    windows = foldl' drawWindow (blankFrame rows cols) (windowLayouts ed)
+    -- Windows showing an image file (ADR images), and the cells of them
+    -- the popups drawn later cover.
+    images =
+      [ FrameImage r (imgFile info) [(row, col) | row <- [rectRow r .. rectRow r + rectHeight r - 1], col <- [rectCol r .. rectCol r + rectWidth r - 1], cellAt windows row col /= cellAt frame row col]
+      | l <- windowLayouts ed
+      , ImageDoc info <- [docKind (edDoc (if layoutWindow l == edFocus ed then ed else windowEditor ed (layoutWindow l)))]
+      , let r = layoutText l
+      ]
+    cellAt f row col = Seq.lookup row (frameCells f) >>= Seq.lookup col
     drawWindow f l =
       let isFocused = layoutWindow l == edFocus ed
           wed = if isFocused then ed else windowEditor ed (layoutWindow l)

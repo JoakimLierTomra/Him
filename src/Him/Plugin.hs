@@ -249,6 +249,7 @@ info d =
         ChatDoc _ -> ChatBuffer
         ScratchDoc _ -> ScratchBuffer
         TermDoc _ -> TerminalBuffer
+        ImageDoc _ -> ImageBuffer
     , biLanguage = siLanguage (docSyntax d)
     , biDirty = docDirty d
     , biLineCount = Buffer.lineCount (docBuffer d)

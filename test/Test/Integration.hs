@@ -4,6 +4,7 @@ module Test.Integration
   , openBufferTests
   , loadingTests
   , processTests
+  , imageTests
   ) where
 
 import Control.Monad ((<=<))
@@ -34,7 +35,9 @@ import Him.Picker
 import Him.Effect (Effect (..), Job (..), JobResult (..))
 import Him.Process (ProcessResult (..), runProcess)
 import System.Exit (ExitCode (..))
-import Him.Directory (entriesIn, entryAt)
+import Him.Directory (entriesIn, entryAt, loadPath)
+import Him.Image (ImageInfo (..), imageDimensions)
+import Him.Render.Frame (Frame (..), FrameImage (..), Rect (..))
 import Him.Key
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -463,6 +466,55 @@ integrationTests = do
     isError = \case
       Just (Status Error _) -> True
       _ -> False
+
+-- | Image files (ADR images) and him-gui's font size.
+imageTests :: IO [Test]
+imageTests = do
+  config <- either (fail . show) pure defaultConfig
+  dir <- getTemporaryDirectory
+  let path = dir <> "/him-test-image.png"
+      png = BS.pack ([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13] <> map (fromIntegral . fromEnum) "IHDR" <> [0, 0, 2, 0x80, 0, 0, 1, 0xe0, 8, 6, 0, 0, 0])
+      gif = BS.pack (map (fromIntegral . fromEnum) "GIF89a" <> [0x20, 0, 0x10, 0])
+      -- A top-down BMP: its height is negative.
+      bmp = BS.pack ([0x42, 0x4d] <> replicate 16 0 <> [3, 0, 0, 0, 0xfe, 0xff, 0xff, 0xff])
+      -- An APP0 segment, then a baseline start-of-frame: height 200, width 300.
+      jpeg = BS.pack [0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 11, 8, 0, 200, 1, 0x2c]
+      typeKeys ks ed = foldlM (\e k -> execStateT (handleEvent config (EvKey k)) e) ed (fromMaybe (error ("bad keys: " <> show ks)) (parseKeys ks))
+  BS.writeFile path png
+  loaded <- loadPath False path
+  removeFile path
+  doc <- either (fail . T.unpack) pure loaded
+  let ed = newEditor (24, 80) doc
+      frame = render defaultTheme Nothing ed
+      picking = ed {edPicker = Just (newPicker "files" [pickerItem "x" (PickFile "x") ""]), edMode = Picking}
+      covered = render defaultTheme Nothing picking
+  written <- typeKeys ": w ret" ed
+  let sizeAfter ks = optGuiFontSize . edOptions <$> typeKeys ks (newEditor (24, 80) (newDocument Nothing (buf "")))
+  bigger <- sizeAfter "C-+ C-="
+  smaller <- sizeAfter "3 C--"
+  smallest <- sizeAfter "2 0 0 C--"
+  pure
+    [ test "image headers tell the size: PNG, GIF, BMP, JPEG; other bytes do not" $
+        assertEqual
+          [Just (640, 480), Just (32, 16), Just (3, 2), Just (300, 200), Nothing]
+          (map imageDimensions [png, gif, bmp, jpeg, "plain text"])
+    , test "an image file opens as a read-only image document that describes it" $
+        assertEqual
+          (Just (Just (640, 480), "PNG"), True, ["PNG image, 640 × 480 pixels, 29 bytes", "(him-gui shows the image here)"])
+          ( case docKind doc of
+              ImageDoc i -> Just (imgDimensions i, imgFormat i)
+              _ -> Nothing
+          , isReadOnly doc
+          , take 2 (B.toLines (docBuffer doc))
+          )
+    , test "an image cannot be written" (assertEqual (Just (Status Error "an image cannot be written")) (edStatus written))
+    , test "the frame places the image over its window's text" $
+        assertEqual [(Rect 0 0 22 80, [])] [(fiRect i, fiCovered i) | i <- frameImages frame]
+    , test "a popup over the image covers some of its cells" $
+        assertEqual True (any (not . null . fiCovered) (frameImages covered))
+    , test "C-+ and C-= make the font bigger, a count on C-- smaller, within limits" $
+        assertEqual (18, 13, 4) (bigger, smaller, smallest)
+    ]
 
 -- | Opening, switching, closing and saving buffers, on real files.
 openBufferTests :: IO [Test]

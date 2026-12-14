@@ -17,23 +17,25 @@ import Data.Foldable (toList)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Int (Int32)
 import Data.Maybe (fromMaybe)
+import Data.Bits ((.|.))
 import Data.Sequence qualified as Seq
+import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Word (Word32, Word8)
 import Foreign.C.String (CString, peekCString, withCString)
 import Foreign.C.Types (CInt (..))
 import Foreign.ForeignPtr (ForeignPtr, mallocForeignPtrArray, withForeignPtr)
 import Foreign.Marshal.Alloc (alloca)
-import Foreign.Marshal.Array (allocaArray, peekArray)
+import Foreign.Marshal.Array (allocaArray, peekArray, withArray)
 import Foreign.Ptr (Ptr, plusPtr)
 import Foreign.Storable (peek, pokeElemOff)
 import Him.Event (Event (..))
 import Him.Frontend (Frontend (..), StartFrontend)
-import Him.Frontend.Cells (PaintedCell (..), frameDefaults, paintCell)
+import Him.Frontend.Cells (PaintedCell (..), flagImage, frameDefaults, paintCell)
 import Him.Frontend.SdlKeys (SdlInput (..), sdlInputsFor, translate)
 import Him.Key (parseKeys)
 import Him.Options (Options (..))
-import Him.Render.Frame (Frame (..))
+import Him.Render.Frame (Frame (..), FrameImage (..), Rect (..))
 import Him.Style (CursorShape (..))
 import System.Environment (lookupEnv)
 import System.Exit (die)
@@ -43,7 +45,8 @@ foreign import ccall safe "him_gui_start" c_start :: CString -> CInt -> IO CInt
 foreign import ccall unsafe "him_gui_error" c_error :: IO CString
 foreign import ccall safe "him_gui_stop" c_stop :: IO ()
 foreign import ccall safe "him_gui_next_event" c_nextEvent :: Ptr Int32 -> IO CInt
-foreign import ccall safe "him_gui_present" c_present :: CInt -> CInt -> Ptr Word32 -> Ptr Word8 -> CInt -> CInt -> CInt -> Word32 -> IO ()
+foreign import ccall safe "him_gui_present" c_present :: CInt -> CInt -> Ptr Word32 -> Ptr Word8 -> CInt -> CInt -> CInt -> Word32 -> CInt -> Ptr Int32 -> CString -> IO ()
+foreign import ccall safe "him_gui_set_font" c_setFont :: CString -> CInt -> IO ()
 foreign import ccall safe "him_gui_size" c_size :: Ptr CInt -> Ptr CInt -> IO ()
 foreign import ccall safe "him_gui_minimize" c_minimize :: IO ()
 foreign import ccall safe "him_gui_screenshot" c_screenshot :: CString -> IO CInt
@@ -58,6 +61,7 @@ withSdl options queue action = do
     void (forkIO (readEvents queue))
     testKeys
     buffer <- newIORef Nothing
+    font <- newIORef (optGuiFont options, optGuiFontSize options)
     action
       Frontend
         { feSize = alloca $ \r -> alloca $ \c -> do
@@ -67,6 +71,12 @@ withSdl options queue action = do
             pure (Just (fromIntegral rows, fromIntegral cols))
         , fePresent = present buffer
         , feSuspend = c_minimize
+        , feSettings = \o -> do
+            let wanted = (optGuiFont o, optGuiFontSize o)
+            had <- readIORef font
+            when (wanted /= had) $ do
+              writeIORef font wanted
+              withCString (T.unpack (fst wanted)) (\f -> c_setFont f (fromIntegral (snd wanted)))
         , feTrueColor = True
         }
 
@@ -116,12 +126,20 @@ present buffer previous frame = do
           , frameColors p == frameColors frame ->
               Seq.lookup r (frameCells p) == Seq.lookup r (frameCells frame)
         _ -> False
-      dirty = [not (unchanged r) | r <- [0 .. rows - 1]]
+      -- Other images (or places) change which cells are an image's.
+      sameImages = fmap frameImages previous == Just (frameImages frame)
+      dirty = [not (sameImages && unchanged r) | r <- [0 .. rows - 1]]
+      images = frameImages frame
+      covered = Set.fromList (concatMap fiCovered images)
+      isImage r c =
+        any (\i -> let Rect top left h w = fiRect i in r >= top && r < top + h && c >= left && c < left + w) images
+          && not (Set.member (r, c) covered)
   withForeignPtr cells $ \base -> do
     forM_ (zip3 [0 ..] (toList (frameCells frame)) dirty) $ \(r, row, isDirty) ->
       when isDirty $
         forM_ (zip [0 .. cols - 1] (toList row)) $ \(c, cell) -> do
-          let PaintedCell ch fg bg ul flags = paintCell defaults cell
+          let PaintedCell ch fg bg ul painted = paintCell defaults cell
+              flags = if isImage r c then painted .|. flagImage else painted
               at = base `plusPtr` ((r * cols + c) * 5 * 4)
           pokeElemOff at 0 ch
           pokeElemOff at 1 fg
@@ -135,7 +153,9 @@ present buffer previous frame = do
             CursorBlock -> 0
             CursorBar -> 1
             CursorUnderline -> 2
-      c_present (fromIntegral rows) (fromIntegral cols) base flags (fromIntegral cr) (fromIntegral cc) shape (snd defaults)
+      withArray (concat [map fromIntegral [top, left, h, w] | FrameImage (Rect top left h w) _ _ <- images] <> [0]) $ \rects ->
+        withCString (concatMap ((<> "\0") . fiFile) images) $ \paths ->
+          c_present (fromIntegral rows) (fromIntegral cols) base flags (fromIntegral cr) (fromIntegral cc) shape (snd defaults) (fromIntegral (length images)) rects paths
 
 -- | @HIM_GUI_KEYS@ and @HIM_GUI_SCREENSHOT@ (see the module's header).
 testKeys :: IO ()

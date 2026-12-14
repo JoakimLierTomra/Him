@@ -9,6 +9,7 @@ module Him.Frontend.Cells
   , flagItalic
   , flagStrike
   , flagContinuation
+  , flagImage
   , underlineShift
   ) where
 
@@ -29,15 +30,19 @@ data PaintedCell = PaintedCell
   }
   deriving stock (Eq, Show)
 
-flagBold, flagItalic, flagStrike, flagContinuation :: Word32
+flagBold, flagItalic, flagStrike, flagContinuation, flagImage :: Word32
 flagBold = 1
 flagItalic = 2
 flagStrike = 4
 -- | The right half of a wide character: only its background is painted.
 flagContinuation = 8
+-- | A cell of an image (ADR images), not covered by a popup: the painter
+-- draws the image there instead of the text (set by the front end, from
+-- 'frameImages').
+flagImage = 128
 
 -- | The underline's kind ('Underline' in order, 0 for none) is in the
--- flags' bits from here.
+-- flags' three bits from here.
 underlineShift :: Int
 underlineShift = 4
 

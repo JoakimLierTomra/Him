@@ -8,6 +8,8 @@ and this project adheres to the
 
 ## Unreleased
 
+- **`him-gui` font zoom:** `C-+` / `C-=` and `C--` make the font bigger and smaller (with a count), `C-0` sets it back to the config's; `:set gui.font-size` takes effect at once (ADR sdl-frontend).
+- **Images:** image files (PNG, JPEG, GIF, BMP, TGA, PSD, PNM) open as read-only documents; `him-gui` draws the picture, scaled down to fit, under any popups; the terminal shows the format and size (ADR images).
 - **`him-gui`:** the editor in a window, with the terminal's features (SDL2 and FreeType through the FFI; no new Haskell packages). Build it with `stack build --flag him:gui`; set its font with `[editor.gui]` `font` and `font-size`. Its close button quits as `:qa` does (ADR sdl-frontend).
 - **Terminal:** `ret` in the output (`terminal_enter`) is aware of what is under the cursor: on a directory the shell `cd`s to it (and you type again), on a file it opens in the window the terminal was opened from, at the line and column of `file:line:col` (compiler messages, `grep -n`). Paths are resolved in the shell's working directory. Anywhere else it types at the prompt, as before.
 - **Packages:** `packaging/debian/build-deb.sh` and `packaging/arch/PKGBUILD` build a `him` package with the tree-sitter grammars (`HIM_GRAMMARS` picks them) and a desktop entry. him also loads grammars from `/usr/lib/him/runtime` (ADR packaging).

@@ -130,9 +130,20 @@ arrowBindings =
   , ("end", "goto_line_end")
   ]
 
+-- | him-gui's font size (ADR sdl-frontend), as in other GUI programs.
+-- @C-=@ is @C-+@ on layouts where @+@ needs Shift.
+fontBindings :: [(Text, Text)]
+fontBindings =
+  [ ("C-+", "font_size_increase")
+  , ("C-=", "font_size_increase")
+  , ("C--", "font_size_decrease")
+  , ("C-0", "font_size_reset")
+  ]
+
 normalBindings :: [(Text, Text)]
 normalBindings =
   arrowBindings
+    <> fontBindings
     <> [ ("h", "move_char_left")
        , ("j", "move_line_down")
        , ("k", "move_line_up")
@@ -274,6 +285,7 @@ selectBindings =
 insertBindings :: [(Text, Text)]
 insertBindings =
   arrowBindings
+    <> fontBindings
     <> [ ("esc", "normal_mode")
        , ("ret", "insert_newline")
        , ("tab", "insert_tab")

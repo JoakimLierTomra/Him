@@ -37,8 +37,16 @@ stack exec him-gui -- <files>
 ```
 
 Its font is set under `[editor.gui]`: `font = "DejaVu Sans Mono"` (a fontconfig
-pattern) and `font-size = 16` (pixels). The window's close button quits as `:qa`
-does; `C-z` minimizes it.
+pattern) and `font-size = 16` (pixels). `C-+` / `C-=` and `C--` make the font bigger
+and smaller (with a count, by that many pixels), `C-0` sets it back, and
+`:set gui.font-size 20` works while it runs. Image files (PNG, JPEG, GIF, BMP, …)
+open as pictures; the terminal `him` shows their format and size instead. The
+window's close button quits as `:qa` does; `C-z` minimizes it.
+
+`stack exec` only runs a command with the built programs on its `PATH`; `stack run`
+builds first, then runs an executable. `stack run` takes no `--flag`, so for
+`stack run him-gui -- <files>` turn the flag on in `stack.yaml`
+(`flags: {him: {gui: true}}`).
 
 ## What it does
 
@@ -161,3 +169,5 @@ docs/               PLAN.md (decisions, status), adr/, TUTORIAL.md, BENCHMARK.md
 - **[tree-sitter](https://tree-sitter.github.io)**: the parsing runtime in
   `cbits/tree-sitter` (MIT), and the authors of each grammar, which `him --grammar`
   fetches from their own repositories under their own licences.
+- **[stb_image](https://github.com/nothings/stb)** by Sean Barrett: the image decoder
+  in `cbits/stb/stb_image.h` (public domain / MIT), used by him-gui.

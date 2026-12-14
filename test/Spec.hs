@@ -57,6 +57,7 @@ main = do
   align <- alignTests
   syntaxTree <- syntaxTreeTests
   layers <- layerTests
+  images <- imageTests
   runTests
     [ group "Him.Key" keyTests
     , group "Him.Terminal.Input.decodeKeys" decodeTests
@@ -123,4 +124,5 @@ main = do
     , group "buffers" bufferIO
     , group "Him.File (from disk)" loading
     , group "module layers (ADR ui-layering)" layers
+    , group "images, gui font size (ADR images)" images
     ]

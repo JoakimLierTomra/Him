@@ -22,6 +22,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Him.Buffer (Buffer, clampPos)
 import Him.GitState (GitInfo (..))
+import Him.Image (ImageInfo)
 import Him.History (History, Snapshot (..), beginChange, emptyHistory)
 import Him.Indent (IndentHint, noHint)
 import Him.Lsp.State (DocLsp (..))
@@ -56,6 +57,9 @@ data DocKind
   | -- | The on-board terminal: a shell's screen and scrollback (see
     -- "Him.Term").
     TermDoc !TermState
+  | -- | An image file (ADR images): the text describes it, and a front
+    -- end that can draws the image over it.
+    ImageDoc !ImageInfo
   deriving stock (Eq, Show)
 
 data DirEntry = DirEntry
@@ -64,12 +68,13 @@ data DirEntry = DirEntry
   }
   deriving stock (Eq, Show)
 
--- | Directory listings, plugins' scratch buffers and terminals cannot be
--- edited or written (typing in a terminal goes to its shell).
+-- | Directory listings, plugins' scratch buffers, terminals and images
+-- cannot be edited or written (typing in a terminal goes to its shell).
 isReadOnly :: Document -> Bool
 isReadOnly d = case docKind d of
   DirectoryDoc _ -> True
   ScratchDoc _ -> True
+  ImageDoc _ -> True
   TextDoc -> False
   ReplDoc _ -> False
   ChatDoc _ -> False

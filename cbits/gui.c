@@ -9,7 +9,10 @@
  * Text is drawn with FreeType: fontconfig finds the font (and a fallback
  * for characters it lacks), each glyph is rendered once into a texture
  * and tinted with the cell's colour. Rows that changed are painted into a
- * canvas texture; the screen is the canvas plus the cursor. */
+ * canvas texture; the screen is the canvas plus the cursor.
+ *
+ * Images (ADR images) are decoded with stb_image and drawn over the cells
+ * marked as theirs, so popups over an image still cover it. */
 
 #include <SDL.h>
 #include <ft2build.h>
@@ -20,15 +23,33 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#define STBI_ONLY_GIF
+#define STBI_ONLY_BMP
+#define STBI_ONLY_TGA
+#define STBI_ONLY_PSD
+#define STBI_ONLY_PNM
+#define STBI_NO_FAILURE_STRINGS
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wunused-value"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#pragma GCC diagnostic ignored "-Wreturn-local-addr"
+#include "stb/stb_image.h"
+#pragma GCC diagnostic pop
+
 /* What a cell is (see Him.Frontend.Cells): five words. */
-enum { CELL_WORDS = 5, F_BOLD = 1, F_ITALIC = 2, F_STRIKE = 4, F_CONT = 8, UL_SHIFT = 4 };
+enum { CELL_WORDS = 5, F_BOLD = 1, F_ITALIC = 2, F_STRIKE = 4, F_CONT = 8, UL_SHIFT = 4, F_IMAGE = 128 };
 enum { UL_NONE, UL_LINE, UL_CURL, UL_DOUBLE, UL_DOTTED, UL_DASHED };
 
 /* Events for the editor (him_gui_next_event): kind, then up to two values. */
 enum { EV_STOPPED = 0, EV_KEYDOWN = 1, EV_TEXT = 2, EV_RESIZE = 3, EV_CLOSE = 4 };
 
 /* Requests to the SDL thread, as SDL user events. */
-enum { REQ_PRESENT, REQ_MINIMIZE, REQ_STOP, REQ_SHOT };
+enum { REQ_PRESENT, REQ_MINIMIZE, REQ_STOP, REQ_SHOT, REQ_FONT };
 
 static char error_text[512];
 
@@ -114,7 +135,7 @@ static FT_Face match_face(const char *pattern, FcCharSet *needs, char **file_out
 }
 
 static int load_fonts(void) {
-  if (FT_Init_FreeType(&ft) || !FcInit()) {
+  if (!ft && (FT_Init_FreeType(&ft) || !FcInit())) {
     snprintf(error_text, sizeof error_text, "cannot start FreeType or fontconfig");
     return -1;
   }
@@ -242,6 +263,97 @@ static Glyph *glyph(uint32_t ch, int style) {
   return g;
 }
 
+/* Forget the fonts and the glyphs drawn with them (the font changed). */
+static void unload_fonts(void) {
+  for (int i = 0; i < glyph_cap; i++)
+    if (glyphs[i].style >= 0 && glyphs[i].tex) SDL_DestroyTexture(glyphs[i].tex);
+  free(glyphs);
+  glyphs = NULL, n_glyphs = glyph_cap = 0;
+  for (int i = 3; i >= 0; i--) {
+    int shared = 0;
+    for (int j = 0; j < i; j++) shared |= faces[j] == faces[i];
+    if (faces[i] && !shared) FT_Done_Face(faces[i]);
+    faces[i] = NULL, synthetic_bold[i] = synthetic_italic[i] = 0;
+  }
+  for (int i = 0; i < n_fallbacks; i++) {
+    FT_Done_Face(fallbacks[i]);
+    free(fallback_files[i]);
+  }
+  n_fallbacks = 0;
+}
+
+/* ---- images ---- */
+
+typedef struct {
+  char *path;
+  SDL_Texture *tex; /* NULL: it could not be read */
+  int w, h;
+  int used; /* by the frame shown */
+} Picture;
+
+enum { MAX_PICTURES = 16 };
+static Picture pictures[MAX_PICTURES];
+static int n_pictures;
+
+/* Halve an RGBA image (averaging 2x2 blocks) until it fits a texture. */
+static unsigned char *shrink_to(unsigned char *px, int *w, int *h, int max) {
+  while (*w > max || *h > max) {
+    int nw = *w / 2 > 0 ? *w / 2 : 1, nh = *h / 2 > 0 ? *h / 2 : 1;
+    unsigned char *out = malloc((size_t)nw * nh * 4);
+    for (int y = 0; y < nh; y++)
+      for (int x = 0; x < nw; x++)
+        for (int k = 0; k < 4; k++) {
+          int x2 = 2 * x + 1 < *w ? 2 * x + 1 : 2 * x, y2 = 2 * y + 1 < *h ? 2 * y + 1 : 2 * y;
+          int sum = px[((size_t)2 * y * *w + 2 * x) * 4 + k] + px[((size_t)2 * y * *w + x2) * 4 + k] +
+                    px[((size_t)y2 * *w + 2 * x) * 4 + k] + px[((size_t)y2 * *w + x2) * 4 + k];
+          out[((size_t)y * nw + x) * 4 + k] = (unsigned char)(sum / 4);
+        }
+    free(px);
+    px = out, *w = nw, *h = nh;
+  }
+  return px;
+}
+
+/* The picture of a file, read the first time it is asked for. */
+static Picture *picture(const char *path) {
+  for (int i = 0; i < n_pictures; i++)
+    if (strcmp(pictures[i].path, path) == 0) return &pictures[i];
+  if (n_pictures == MAX_PICTURES) {
+    /* Make room: forget one the frame does not show. */
+    int victim = 0;
+    for (int i = 0; i < n_pictures; i++)
+      if (!pictures[i].used) victim = i;
+    free(pictures[victim].path);
+    if (pictures[victim].tex) SDL_DestroyTexture(pictures[victim].tex);
+    pictures[victim] = pictures[--n_pictures];
+  }
+  Picture *p = &pictures[n_pictures++];
+  *p = (Picture){strdup(path), NULL, 0, 0, 0};
+  int w, h, channels;
+  unsigned char *px = stbi_load(path, &w, &h, &channels, 4);
+  if (!px) return p;
+  SDL_RendererInfo info;
+  int max = 4096;
+  if (SDL_GetRendererInfo(renderer, &info) == 0 && info.max_texture_width > 0)
+    max = info.max_texture_width < info.max_texture_height ? info.max_texture_width : info.max_texture_height;
+  px = shrink_to(px, &w, &h, max);
+  p->tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h);
+  if (p->tex) {
+    SDL_UpdateTexture(p->tex, NULL, px, w * 4);
+    SDL_SetTextureBlendMode(p->tex, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(p->tex, SDL_ScaleModeLinear);
+    p->w = w, p->h = h;
+  }
+  stbi_image_free(px);
+  return p;
+}
+
+/* Where an image is shown: a region of cells and its file. */
+typedef struct {
+  int row, col, height, width;
+  char *path;
+} Placement;
+
 /* ---- frames ---- */
 
 static SDL_Window *window;
@@ -257,6 +369,8 @@ typedef struct {
   unsigned char *dirty;
   int cursor_row, cursor_col, cursor_shape;
   uint32_t bg;
+  Placement *images;
+  int n_images;
   int pending; /* a REQ_PRESENT is on its way */
 } Frame;
 static Frame handed, shown;
@@ -306,15 +420,61 @@ static void draw_underline(int kind, int x, int y, uint32_t rgb) {
   }
 }
 
+/* The image drawn in a cell, if it is an image's and the image could be
+ * read. */
+static Picture *image_at(int r, int c) {
+  if (!(shown.cells[((long)r * shown.cols + c) * CELL_WORDS + 4] & F_IMAGE)) return NULL;
+  for (int i = 0; i < shown.n_images; i++) {
+    Placement *p = &shown.images[i];
+    if (r >= p->row && r < p->row + p->height && c >= p->col && c < p->col + p->width) {
+      Picture *pic = picture(p->path);
+      return pic->tex ? pic : NULL;
+    }
+  }
+  return NULL;
+}
+
+/* The part of row r of the images in it: the image, scaled down to fit
+ * its region (never up) and centred, clipped to the row's image cells. */
+static void paint_images(int r) {
+  for (int i = 0; i < shown.n_images; i++) {
+    Placement *p = &shown.images[i];
+    if (r < p->row || r >= p->row + p->height) continue;
+    Picture *pic = picture(p->path);
+    if (!pic->tex) continue;
+    int aw = p->width * cell_w, ah = p->height * cell_h;
+    double s = (double)aw / pic->w;
+    if ((double)ah / pic->h < s) s = (double)ah / pic->h;
+    if (s > 1) s = 1;
+    int dw = (int)(pic->w * s + 0.5), dh = (int)(pic->h * s + 0.5);
+    SDL_Rect shown_at = {p->col * cell_w + (aw - dw) / 2, p->row * cell_h + (ah - dh) / 2, dw, dh};
+    for (int c = p->col; c < p->col + p->width && c < shown.cols;) {
+      if (!image_at(r, c)) {
+        c++;
+        continue;
+      }
+      int end = c;
+      while (end < p->col + p->width && end < shown.cols && image_at(r, end)) end++;
+      SDL_Rect clip = {c * cell_w, r * cell_h, (end - c) * cell_w, cell_h};
+      SDL_RenderSetClipRect(renderer, &clip);
+      SDL_RenderCopy(renderer, pic->tex, NULL, &shown_at);
+      c = end;
+    }
+  }
+  SDL_RenderSetClipRect(renderer, NULL);
+}
+
 /* Backgrounds first, then text: a wide or italic glyph may reach into the
- * next cell. */
+ * next cell. An image's cells show the image instead of their text. */
 static void paint_row(int r) {
   uint32_t *row = shown.cells + (long)r * shown.cols * CELL_WORDS;
   int y = r * cell_h;
   for (int c = 0; c < shown.cols; c++) fill(c * cell_w, y, cell_w, cell_h, row[c * CELL_WORDS + 2]);
+  paint_images(r);
   for (int c = 0; c < shown.cols; c++) {
     uint32_t *cell = row + c * CELL_WORDS, flags = cell[4];
     int x = c * cell_w;
+    if (image_at(r, c)) continue;
     if (!(flags & F_CONT)) draw_glyph(cell[0], (flags & F_BOLD ? 1 : 0) | (flags & F_ITALIC ? 2 : 0), x, y, cell[1]);
     int ul = (flags >> UL_SHIFT) & 7;
     if (ul) draw_underline(ul, x, y, cell[3]);
@@ -327,7 +487,7 @@ static void paint_row(int r) {
 
 static void draw_cursor(void) {
   int r = shown.cursor_row, c = shown.cursor_col;
-  if (r < 0 || c < 0 || r >= shown.rows || c >= shown.cols) return;
+  if (r < 0 || c < 0 || r >= shown.rows || c >= shown.cols || image_at(r, c)) return;
   uint32_t *cell = shown.cells + ((long)r * shown.cols + c) * CELL_WORDS;
   int x = c * cell_w, y = r * cell_h;
   int thick = cell_w / 8 > 2 ? cell_w / 8 : 2;
@@ -392,6 +552,18 @@ static void present(void) {
     handed.dirty[r] = 0;
   }
   if (full || shown.bg != handed.bg) full = 1;
+  if (handed.images) {
+    /* Other images (or places): paint everything. */
+    for (int i = 0; i < shown.n_images; i++) free(shown.images[i].path);
+    free(shown.images);
+    shown.images = handed.images, shown.n_images = handed.n_images;
+    handed.images = NULL, handed.n_images = 0;
+    for (int i = 0; i < n_pictures; i++) {
+      pictures[i].used = 0;
+      for (int j = 0; j < shown.n_images; j++) pictures[i].used |= strcmp(pictures[i].path, shown.images[j].path) == 0;
+    }
+    full = 1;
+  }
   shown.cursor_row = handed.cursor_row, shown.cursor_col = handed.cursor_col;
   shown.cursor_shape = handed.cursor_shape, shown.bg = handed.bg;
   SDL_UnlockMutex(frame_lock);
@@ -416,9 +588,36 @@ static void request(int code, void *data) {
   SDL_PushEvent(&e);
 }
 
-/* Hand a frame over: the cells of the rows marked dirty are copied. */
-void him_gui_present(int nrows, int ncols, const uint32_t *cells, const unsigned char *dirty, int cursor_row, int cursor_col, int cursor_shape, uint32_t bg) {
+/* Whether the images handed over are these (rects: row, col, height,
+ * width of each; paths: one after another, each ending in a NUL). */
+static int same_images(const Placement *have, int n_have, int n, const int32_t *rects, const char *paths) {
+  if (n != n_have) return 0;
+  for (int i = 0; i < n; i++, paths += strlen(paths) + 1) {
+    const Placement *p = &have[i];
+    if (p->row != rects[4 * i] || p->col != rects[4 * i + 1] || p->height != rects[4 * i + 2] || p->width != rects[4 * i + 3] || strcmp(p->path, paths) != 0)
+      return 0;
+  }
+  return 1;
+}
+
+/* Hand a frame over: the cells of the rows marked dirty are copied, and the
+ * images (if they changed). */
+void him_gui_present(int nrows, int ncols, const uint32_t *cells, const unsigned char *dirty, int cursor_row, int cursor_col, int cursor_shape, uint32_t bg,
+                     int n_images, const int32_t *image_rects, const char *image_paths) {
   SDL_LockMutex(frame_lock);
+  const Placement *latest = handed.images ? handed.images : shown.images;
+  int n_latest = handed.images ? handed.n_images : shown.n_images;
+  if (!same_images(latest, n_latest, n_images, image_rects, image_paths)) {
+    if (handed.images) {
+      for (int i = 0; i < handed.n_images; i++) free(handed.images[i].path);
+      free(handed.images);
+    }
+    handed.images = calloc((size_t)n_images + 1, sizeof(Placement));
+    handed.n_images = n_images;
+    const char *path = image_paths;
+    for (int i = 0; i < n_images; i++, path += strlen(path) + 1)
+      handed.images[i] = (Placement){image_rects[4 * i], image_rects[4 * i + 1], image_rects[4 * i + 2], image_rects[4 * i + 3], strdup(path)};
+  }
   if (handed.rows != nrows || handed.cols != ncols) {
     free(handed.cells);
     free(handed.dirty);
@@ -446,6 +645,40 @@ void him_gui_size(int *out_rows, int *out_cols) {
 }
 
 void him_gui_minimize(void) { request(REQ_MINIMIZE, NULL); }
+
+typedef struct {
+  int px;
+  char pattern[256];
+} FontRequest;
+
+/* Use another font or size; the editor hears of the new grid size. */
+void him_gui_set_font(const char *font, int px) {
+  FontRequest *f = malloc(sizeof *f);
+  f->px = px;
+  snprintf(f->pattern, sizeof f->pattern, "%s", font);
+  request(REQ_FONT, f);
+}
+
+static void change_font(const FontRequest *f) {
+  char old[256];
+  int old_px = font_px;
+  snprintf(old, sizeof old, "%s", font_pattern);
+  unload_fonts();
+  snprintf(font_pattern, sizeof font_pattern, "%s", f->pattern);
+  font_px = f->px;
+  if (load_fonts() != 0) {
+    /* No such font: keep the one in use. */
+    unload_fonts();
+    snprintf(font_pattern, sizeof font_pattern, "%s", old);
+    font_px = old_px;
+    load_fonts();
+  }
+  measure(1);
+  if (handed.cells) {
+    shown.rows = shown.cols = 0;
+    present();
+  }
+}
 
 /* ---- testing: screenshots and injected keys ---- */
 
@@ -554,6 +787,10 @@ static int run(void *unused) {
       switch (e.user.code) {
       case REQ_PRESENT: present(); break;
       case REQ_MINIMIZE: SDL_MinimizeWindow(window); break;
+      case REQ_FONT:
+        change_font(e.user.data1);
+        free(e.user.data1);
+        break;
       case REQ_SHOT:
         screenshot(e.user.data1);
         free(e.user.data1);

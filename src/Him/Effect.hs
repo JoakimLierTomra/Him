@@ -55,6 +55,8 @@ data Effect
   | -- | Suspend the editor (Ctrl-Z): give the terminal back to the shell
     -- until it is continued (@fg@).
     Suspend
+  | -- | Set @gui.font-size@ back to the config file's.
+    ResetFontSize
   | -- | Read the config file again and use it.
     ReloadConfig
   | -- | Open the config file (with the defaults in it if it does not exist).

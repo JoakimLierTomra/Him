@@ -23,17 +23,37 @@ import Data.Text qualified as T
 import Him.Buffer qualified as Buffer
 import Him.Document
 import Him.File (loadDocument)
+import Him.Image (ImageInfo (..), describeImage, imageDimensions, imageFormat)
+import Data.ByteString qualified as BS
+import System.IO (IOMode (..), hFileSize, withBinaryFile)
 import Him.Position (Pos (..))
 import Him.Selection (point, single)
 import System.Directory (canonicalizePath, doesDirectoryExist, listDirectory)
 import System.FilePath ((</>))
 
--- | Open a path: a directory as a listing (showing dotfiles or not),
--- anything else as a file.
+-- | Open a path: a directory as a listing (showing dotfiles or not), an
+-- image as its description (ADR images), anything else as a file.
 loadPath :: Bool -> FilePath -> IO (Either Text Document)
 loadPath showHidden path = do
   isDir <- doesDirectoryExist path
-  if isDir then loadDirectory showHidden path else loadDocument path
+  if isDir
+    then loadDirectory showHidden path
+    else maybe (loadDocument path) (loadImage path) (imageFormat path)
+
+-- | An image's document: read-only, its text a description.
+loadImage :: FilePath -> Text -> IO (Either Text Document)
+loadImage path format = do
+  result <- try $ do
+    file <- canonicalizePath path
+    -- The header is enough for the size (a JPEG's may come after its
+    -- metadata).
+    header <- withBinaryFile file ReadMode (\h -> BS.hGet h (256 * 1024))
+    bytes <- withBinaryFile file ReadMode hFileSize
+    pure (ImageInfo file format (imageDimensions header) bytes)
+  pure $ case result of
+    Left e -> Left (T.pack (show (e :: IOException)))
+    Right info ->
+      Right (newDocument (Just path) (Buffer.fromText (describeImage info))) {docKind = ImageDoc info}
 
 -- | List a directory. The cursor starts on its first entry. Unless
 -- @showHidden@, names starting with a dot are left out (the header says

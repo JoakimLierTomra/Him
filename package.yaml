@@ -12,6 +12,7 @@ extra-source-files:
 - cbits/tree-sitter/src/*.c
 - cbits/tree-sitter/src/*.h
 - cbits/tree-sitter/src/**/*.h
+- cbits/stb/*.h
 - runtime/grammars.toml
 - runtime/queries/*/highlights.scm
 - runtime/queries/*/textobjects.scm
@@ -116,6 +117,8 @@ executables:
       then:
         c-sources:
         - cbits/gui.c
+        include-dirs:
+        - cbits
         cc-options:
         - -O2
         pkg-config-dependencies:

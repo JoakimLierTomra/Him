@@ -315,7 +315,9 @@ write :: Bool -> [T.Text] -> EditorM Bool
 write force args = do
   doc <- getDoc
   case (args, docPath doc) of
-    _ | isReadOnly doc -> False <$ failWith "a directory listing cannot be written"
+    _ | isReadOnly doc -> False <$ failWith (case docKind doc of
+                            ImageDoc _ -> "an image cannot be written"
+                            _ -> "a directory listing cannot be written")
     ([path], _) -> saveTo (T.unpack path)
     ([], Just path) -> saveTo path
     ([], Nothing) -> False <$ failWith "no file name (use :w <path>)"

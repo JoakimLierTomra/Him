@@ -24,6 +24,10 @@ data Frontend = Frontend
   , feSuspend :: IO ()
   -- ^ Ctrl-Z: give control back (a terminal's shell) until continued.
   -- A front end that cannot suspend does nothing.
+  , feSettings :: Options -> IO ()
+  -- ^ The settings as they are now, before each frame: a front end may
+  -- follow some (him-gui's font). It should do nothing when they did not
+  -- change.
   , feTrueColor :: Bool
   -- ^ Whether 24-bit colours can be shown (otherwise themes use the
   -- 256-colour palette).

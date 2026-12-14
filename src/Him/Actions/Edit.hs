@@ -109,8 +109,19 @@ actions =
   , action "set_mode" GModes "Switch to a mode" (choice "mode" [("normal", Normal), ("insert", Insert), ("select", Select)]) setMode
   , action "sticky_prefix" GMisc "Open a key prefix's menu and keep it open after each key (esc or an unbound key closes it)" (text "keys") stickyPrefix
   , simple "no_op" GMisc "Do nothing (bind a key to this to disable it)" (pure ())
-  , simple "suspend" GMisc "Suspend the editor (fg in the shell brings it back)" (request Suspend)
+  , simple "suspend" GMisc "Suspend the editor (fg in the shell brings it back; him-gui minimizes its window)" (request Suspend)
+  , action "font_size_increase" GMisc "Make him-gui's font <count> (or 1) pixels bigger" count (fontSize . (+))
+  , action "font_size_decrease" GMisc "Make him-gui's font <count> (or 1) pixels smaller" count (fontSize . subtract)
+  , simple "font_size_reset" GMisc "Set him-gui's font size back to the config file's" (request ResetFontSize)
   ]
+
+-- | Change @gui.font-size@ for this session (him-gui follows it).
+fontSize :: (Int -> Int) -> EditorM ()
+fontSize change = do
+  o <- gets edOptions
+  let px = max 4 (min 200 (change (optGuiFontSize o)))
+  modify' (\e -> e {edOptions = o {optGuiFontSize = px}})
+  info ("gui.font-size = " <> T.pack (show px))
 
 exCommands :: [ExCommand]
 exCommands =

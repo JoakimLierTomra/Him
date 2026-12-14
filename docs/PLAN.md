@@ -111,6 +111,7 @@ there are no numbers, so branches that add decisions do not conflict.
 - [ui-layering](adr/ui-layering.md): An editor core, a grid renderer and front ends, kept apart by a test; the terminal is one front end
 - [packaging](adr/packaging.md): `.deb` and Arch packages from shared scripts in `packaging/`, with the grammars in `/usr/lib/him/runtime` and a desktop entry
 - [sdl-frontend](adr/sdl-frontend.md): `him-gui`, an SDL2 + FreeType window in C through the FFI, on its own thread, behind the `gui` build flag
+- [images](adr/images.md): Image files open as read-only documents that describe them; the frame says where they are and him-gui draws them
 
 ## 4. Module map
 
@@ -165,6 +166,7 @@ Pure modules are marked *(pure)*.
 | `Him.App` | The main loop, for any front end: batching, rendering, loop-only effects, themes. `runOn` takes the front end. |
 | `Him.Frontend`, `Him.Frontend.Terminal` | What the loop needs from a front end (size, present a `Frame`, suspend, 24-bit colour; events through a queue); the terminal one. |
 | `Him.Frontend.Cells`, `Him.Frontend.SdlKeys` | Pure parts of the SDL front end: cells as colours and flags; SDL key events as `Key`s. |
+| `Him.Image` | Image files: their format by extension, their size from the header, the text that describes them ([ADR images](adr/images.md)). |
 | `gui/Him.Frontend.Sdl`, `cbits/gui.c` | `him-gui` (built with `--flag him:gui`): the FFI front end and the SDL/FreeType window it drives ([ADR sdl-frontend](adr/sdl-frontend.md)). |
 | `Him.Session` | Events to state changes without a frontend: keys, job results, effects, housekeeping, plugins ([ADR module-names](adr/module-names.md)). |
 | `Him.Effect`, `Him.Event`, `Him.Runtime` | Effects and jobs as data; events; the runtime that runs jobs, language servers, REPLs and chat requests ([ADR effects-and-runtime](adr/effects-and-runtime.md)). |
@@ -332,7 +334,7 @@ them in the editor.
 
 | Mode | Keys |
 |---|---|
-| Normal (moving) | counts (`5 j`); `h j k l`, arrows, `home`/`end`; `w b e` (words), `W B E` (WORDs); `g g` / `g e` (first / last line), `<count> g g` (that line), `g h` / `g l` (line start / end); `C-f` / `C-b` (also `pagedown` / `pageup`), `C-d` / `C-u` (half pages); `C-e` / `C-y` (scroll a line), `z` + `z c t b j k` (view: centre, top, bottom, scroll), `Z` the same with the menu kept open; `f t F T` + a character, `A-.` repeats; `m m` (the matching bracket); `C-z` suspends. |
+| Normal (moving) | counts (`5 j`); `h j k l`, arrows, `home`/`end`; `w b e` (words), `W B E` (WORDs); `g g` / `g e` (first / last line), `<count> g g` (that line), `g h` / `g l` (line start / end); `C-f` / `C-b` (also `pagedown` / `pageup`), `C-d` / `C-u` (half pages); `C-e` / `C-y` (scroll a line), `z` + `z c t b j k` (view: centre, top, bottom, scroll), `Z` the same with the menu kept open; `f t F T` + a character, `A-.` repeats; `m m` (the matching bracket); `C-z` suspends (him-gui: minimizes); him-gui: `C-+` / `C-=` / `C--` (font bigger / smaller), `C-0` (back). |
 | Normal (selecting) | `x` (the selection's whole lines; repeat to extend), `X` (the whole lines, never adding one), `;` (collapse), `v` (select mode), `%` (all), `s` (matches inside the selection), `C` (copy the selection to the next line), `&` (align the selections in columns), `,` / `A-,` (keep / remove the primary), `(` / `)` (rotate), `A-s` (split into lines), `S` (split on a regex), `K` / `D` (keep / remove the selections matching a regex); `m i` / `m a` + `w W p m ( [ { < " ' \`` (inside / around a text object; `b B r c q` name `() {} [] <> \`\`` without AltGr or dead keys), or by syntax `f t a C T e` (function, type, argument, comment, test, entry); `m n` / `m p` + `f t a C T e` (the next / previous one); `A-o` / `A-i` (grow to the syntax node around / shrink back), `A-n` / `A-p` (next / previous sibling node), `A-a` (all siblings), `A-I` (all children). |
 | Normal (editing) | `i a I A` (insert before / after / at the line's start / end), `o` / `O` (on a new line below / above), `d` (delete), `c` (change), `y` (yank), `p` / `P` (paste after / before), `"` + a register before any of them (`+` clipboard, `*` primary, `_` discard), `r` + a character (replace each selected character), `- l` / `- u` / `- s` (lower / upper / swap case), `C-c` (toggle comments), `J` / `A-J` (join lines / and select the spaces), `<` / `>` (unindent / indent the lines, with a count), `R` (replace with the register), `space y` / `space p` / `space P` / `space R` (the clipboard), `u` / `U` (undo / redo), `.` (repeat the last change), `Q` / `q` (record / replay a macro, register `@` or `"` + one), `C-a` / `C-x` (increment / decrement); `m s` + a character (surround), `m r` + two (replace the pair), `m d` + one (delete the pair; `m` the closest). |
 | Normal (search) | `/` / `?` (regexes, with preview), `n` / `N`, `*` or `'` (selection as the pattern), `esc` / `:noh` (hide the match highlight). |
@@ -391,7 +393,8 @@ them in the editor.
 ## 8. Where to pick up
 
 *Last updated 2026-12-16.* Everything the user asked for so far is done. The latest
-work: `him-gui`, an SDL front end with the terminal's features ([ADR sdl-frontend](adr/sdl-frontend.md)).
+work: `him-gui` zooms its font (`C-+` / `C--` / `C-0`, `:set gui.font-size`) and shows
+image files ([ADR images](adr/images.md)). Before that: `him-gui`, an SDL front end with the terminal's features ([ADR sdl-frontend](adr/sdl-frontend.md)).
 Before that: packages for Debian/Ubuntu and Arch with the grammars and a desktop entry
 ([ADR packaging](adr/packaging.md)). Before that: the UI split towards other front ends ([ADR ui-layering](adr/ui-layering.md):
 `Him.Viewport`, `Him.Style`, `Him.Frontend`, the layering test). Before that: selecting and indenting by syntax ([ADR syntax-tree](adr/syntax-tree.md): `A-o` / `A-i` / `A-n` / `A-p`, `m i f`,
@@ -448,7 +451,7 @@ clipboard, picker actions, the jumplist and global search.
      left them for later).
   6. Global search ([ADR global-search](adr/global-search.md)): regex patterns (with item 1), searching open buffers'
      unsaved text, and highlighting the match in the list and preview.
-  7. `him-gui` ([ADR sdl-frontend](adr/sdl-frontend.md)): colour emoji, mouse
+  7. `him-gui` ([ADR sdl-frontend](adr/sdl-frontend.md)): zoom and pan in images, reloading a changed image ([ADR images](adr/images.md)), colour emoji, mouse
      support (in both front ends), a clipboard through SDL. For native widgets, a view
      model ([ADR ui-layering](adr/ui-layering.md)).
 - **Known issues:**

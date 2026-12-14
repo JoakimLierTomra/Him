@@ -35,8 +35,11 @@ features as the terminal.
 - **Behind a flag.** `stack build --flag him:gui` builds the `him-gui` executable
   (`app-gui/`, `gui/`); without the flag it is not buildable, so `him` never needs
   SDL. `Him.Main.himMainOn` gives it the same command line.
-- **Settings:** `[editor.gui]` `font` (a fontconfig pattern) and `font-size` (pixels),
-  read at startup. The close button is `EvClose`, which quits as `:quit-all` does
+- **Settings:** `[editor.gui]` `font` (a fontconfig pattern) and `font-size` (pixels).
+  The loop hands each frame's options to the front end (`feSettings`), so `:set` and
+  the zoom keys (`C-+` / `C-=`, `C--`, `C-0` back to the config's size) change the
+  font while it runs; the window keeps its size and the grid gets more or fewer
+  cells. The terminal ignores them. The close button is `EvClose`, which quits as `:quit-all` does
   (refusing with unsaved changes).
 - **Testing without a display:** with `SDL_VIDEODRIVER=dummy`, `HIM_GUI_KEYS` types
   keys (config-file syntax) into the window, and at each `|` the window is saved as

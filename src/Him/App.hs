@@ -24,6 +24,7 @@ import Him.Config (Config (..), Plugin (..))
 import Him.Actions.Search (refreshSearchPreview)
 import Him.Config.Default (plugins)
 import Him.UserConfig (UserConfig (..), applyEditorOptions, applyUserConfigWithIn, userOptions)
+import Him.Options (Options (..))
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Him.Runtime (Runtime, newRuntime)
 import Him.Runtime qualified as Runtime
@@ -127,6 +128,8 @@ eventLoop (Loop configRef userRef themeRef trueColor previewRef shownRef every) 
       -- change of colours is drawn everywhere too.
       let previous = if edRepaint flushed || previewChanged then Nothing else prev
           frame = render theme previous ed
+      -- A front end may follow settings (him-gui's font).
+      feSettings fe (edOptions ed)
       fePresent fe previous frame
       next <- atomically (readTChan events) >>= batch maxBatch ed
       unless (edQuit next) (go (Just frame) next)
@@ -193,6 +196,9 @@ eventLoop (Loop configRef userRef themeRef trueColor previewRef shownRef every) 
       ChangeTheme t -> changeTheme ed t
       PluginCommand (Just (name, on)) -> setPlugin ed name on
       SaveHistory kind entries -> ed <$ saveHistory kind entries
+      ResetFontSize -> do
+        configured <- optGuiFontSize . userOptions <$> readIORef userRef
+        pure ed {edOptions = (edOptions ed) {optGuiFontSize = configured}, edStatus = Just (Status Info ("gui.font-size = " <> T.pack (show configured)))}
       Suspend -> do
         feSuspend fe
         -- The window may have changed meanwhile.

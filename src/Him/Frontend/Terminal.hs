@@ -27,6 +27,7 @@ withTerminal options queue action = do
         { feSize = getWindowSize
         , fePresent = \previous frame -> writeOutput (diffFrames previous frame)
         , feSuspend = suspend
+        , feSettings = const (pure ())
         , feTrueColor = trueColor
         }
 
