@@ -5,3 +5,4 @@ dist-newstyle/
 *~
 __pycache__/
 .stack-prof/
+.stack-work-agent/
