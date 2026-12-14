@@ -179,8 +179,8 @@ completionMenuTests = do
         assertEqual ("pri\n", Nothing, Insert) (text ret, edCompletion ret, edMode ret)
     , test "tab puts the first item in the text and keeps the menu" $
         assertEqual ("print", Just (Just 0)) (text tab, cmSelected <$> edCompletion tab)
-    , test "typing a non-word character keeps the item and closes the menu" $
-        assertEqual ("println(", Nothing) (text typedOn, edCompletion typedOn)
+    , test "typing a non-word character keeps the item and closes the menu (auto-pairs closes the bracket)" $
+        assertEqual ("println()", Nothing) (text typedOn, edCompletion typedOn)
     , test "ret accepts the selected item" $
         assertEqual ("print", Nothing, Insert) (text accepted, edCompletion accepted, edMode accepted)
     , test "esc closes the menu and stays in insert mode" $
