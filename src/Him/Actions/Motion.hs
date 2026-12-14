@@ -43,7 +43,7 @@ actions =
   , action "select_line" GSelection "Select the whole lines (repeat to extend)" count $ \n ->
       replicateM_ n (reshape selectLine)
   , simple "extend_to_line_bounds" GSelection "Extend the selection to the whole lines it touches" (reshape extendToLineBounds)
-  , simple "flip_selections" GSelection "Swap each selection's ends: the cursor goes to the other end (o in select mode)" $
+  , simple "flip_selections" GSelection "Swap each selection's ends: the cursor goes to the other end (g o)" $
       modifyDoc (\d -> d {docSelection = mapRanges (\r -> Range (rangeHead r) (rangeAnchor r) Nothing) (docSelection d)})
   , simple "collapse_selection" GSelection "Reduce the selection to the cursor" $
       modifyDoc (\d -> d {docSelection = mapRanges collapse (docSelection d)})

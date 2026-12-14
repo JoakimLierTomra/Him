@@ -102,6 +102,7 @@ there are no numbers, so branches that add decisions do not conflict.
 - [picker-query](adr/picker-query.md): Picker queries are words, as in Helix: fzf atoms and `%column`
 - [no-test-framework](adr/no-test-framework.md): No test framework
 - [indentation](adr/indentation.md): One level of indentation per document: project, text, language, settings
+- [prompt-input](adr/prompt-input.md): Prompts edit at a cursor, remember what was typed, and list completions as you type
 
 ## 4. Module map
 
@@ -122,6 +123,7 @@ Pure modules are marked *(pure)*.
 | `Him.Grep` | The global search: the lines of a text (or a file) that contain a needle ([ADR global-search](adr/global-search.md)). |
 | `Him.Jumplist` | Helix's jumplist: push, back, forward, remove, and moving positions through a change ([ADR jumplist](adr/jumplist.md)) *(pure)*. |
 | `Him.History` | Undo/redo snapshots *(pure)*. |
+| `Him.LineEdit`, `Him.PromptHistory` | Editing a prompt or picker query at a cursor *(pure)*; the `:` and search histories, kept in the state directory ([ADR prompt-input](adr/prompt-input.md)). |
 | `Him.TextWidth`, `Him.View` | Display columns (tabs, wide and control characters); scrolling with scrolloff *(pure)*. |
 | `Him.Document` | A buffer with its selection, path, history, kind (text, directory listing, REPL, chat), git/LSP/syntax state; `changeDocument`, `replaceBuffer`, `unsaved` *(pure)*. |
 | `Him.Transcript` | REPL and chat buffers: output before the input, `ret` takes the input ([ADR repl](adr/repl.md), [ADR ai-chat](adr/ai-chat.md)) *(pure)*. |
@@ -312,10 +314,10 @@ them in the editor.
 | Normal (selecting) | `x` (the selection's whole lines; repeat to extend), `X` (the whole lines, never adding one), `;` (collapse), `v` (select mode), `%` (all), `s` (matches inside the selection), `C` (copy the selection to the next line), `,` / `A-,` (keep / remove the primary), `(` / `)` (rotate), `A-s` (split into lines); `m i` / `m a` + `w W p m ( [ { < " ' \`` (inside / around a text object; `b B r c q` name `() {} [] <> \`\`` without AltGr or dead keys). |
 | Normal (editing) | `i a I A` (insert before / after / at the line's start / end), `o` / `O` (on a new line below / above), `d` (delete), `c` (change), `y` (yank), `p` / `P` (paste after / before), `"` + a register before any of them (`+` clipboard, `*` primary, `_` discard), `r` + a character (replace each selected character), `- l` / `- u` / `- s` (lower / upper / swap case), `C-c` (toggle comments), `J` / `A-J` (join lines / and select the spaces), `<` / `>` (unindent / indent the lines, with a count), `R` (replace with the register), `space y` / `space p` / `space P` / `space R` (the clipboard), `u` / `U` (undo / redo); `m s` + a character (surround), `m r` + two (replace the pair), `m d` + one (delete the pair; `m` the closest). |
 | Normal (search) | `/` / `?` (with preview), `n` / `N`, `*` or `'` (selection as the pattern). |
-| Select | Normal mode where motions extend; a `:` command runs in select mode and comes back to it; `o` puts the cursor at the selection's other end (as in Vim); `v` / `esc` back; `y` yanks and goes back. |
+| Select | Normal mode where motions extend; a `:` command runs in select mode and comes back to it; `g o` puts the cursor at the selection's other end (Vim's `o`; also in normal mode); `o` / `O` open a line as in normal mode (as in Helix); `v` / `esc` back; `y` yanks and goes back. |
 | Insert | typing, `ret` (keeps indentation), `tab` (one level, [ADR indentation](adr/indentation.md)), `backspace`, `del`, arrows, `C-r` + a register (insert it), `esc`. |
-| Command line | typing, `tab` (complete names, paths, themes, plugins; again to cycle the candidates), `S-tab` (cycle back), `backspace`, `ret`, `esc`. |
-| Buffers, pickers | `g n` / `g p` (next / previous buffer), `space f` (files), `space b` (buffers), `space /` (search the files), `space '` / `space *` (search the files for the selection), `space j` (the jumplist), `space ?` (every action); in a picker: type to filter (words in any order; `'exact`, `^prefix`, `suffix$`, `!not`; `%column words`, e.g. `%p` for the path, and in `space /` after the pattern), `up`/`down`/`C-n`/`C-p`, `tab` (mark and go down, for `ret`/`del` to act on all marked; not in the buffer picker), `S-tab` (go up and unmark), `ret`, `del` (the picker's second action: the jumplist removes the entry), `'` (on an empty query: the last picker of this kind back), `C-d` / `C-u` or `pagedown` / `pageup` (scroll the preview), `esc`. |
+| Command line | typing (candidates for the word listed as you type), `tab` (complete names, paths, themes, plugins; again to cycle the candidates), `S-tab` (cycle back), `up` / `down` (history: entries starting with what is typed), `left` / `right`, `C-left` / `C-right` (words), `home` / `end` or `C-a` / `C-e`, `backspace`, `del`, `C-w` (word before), `C-k` / `C-u` (to the end / start), `ret`, `esc` ([ADR prompt-input](adr/prompt-input.md)). |
+| Buffers, pickers | `g n` / `g p` (next / previous buffer), `space f` (files), `space b` (buffers), `space /` (search the files), `space '` / `space *` (search the files for the selection), `space j` (the jumplist), `space ?` (every action); in a picker: type to filter (words in any order; `'exact`, `^prefix`, `suffix$`, `!not`; `%column words`, e.g. `%p` for the path, and in `space /` after the pattern), `up`/`down`/`C-n`/`C-p`, `tab` (mark and go down, for `ret`/`del` to act on all marked; not in the buffer picker), `S-tab` (go up and unmark), `ret`, `del` (the picker's second action: the jumplist removes the entry), `'` (on an empty query: the last picker of this kind back), the command line's cursor keys and `C-w` / `C-k` on the query, `C-d` / `C-u` or `pagedown` / `pageup` (scroll the preview), `esc`. |
 | Jumplist | `C-o` (back), `C-i` / `tab` (forward), both with a count; `C-s` (save the selection). |
 | Directory listings | `space -` (the file's directory), `space .` (the working directory), `:o dir`; in a listing: `ret`, `u` / `-` / `^` / `backspace` (parent), `g r` (refresh), `a` (new file or `dir/`), `+` (new directory), `r` (rename), `d` (delete, asks), `g .` (dotfiles). |
 | Windows | `C-w` or `space w`, then `v` / `s` (split side by side / stacked), `w` (next), `h j k l` (focus), `H J K L` (swap), `q` (close), `o` (only), `n v` / `n s` (split with a scratch buffer). |
@@ -329,7 +331,7 @@ them in the editor.
 `:` commands (`tab` completes, and the `:` menu lists them as you type):
 - **files and buffers:** `:w [path]`, `:wa`, `:wq` / `:x`, `:wqa`, `:q` (closes the window; quits with the last), `:q!`, `:qa`, `:qa!`, `:o` / `:e path…`, `:reload` (`!`), `:reload-all`, `:new`, `:bc` (`!`), `:cd`, `:pwd`;
 - **windows:** `:vsplit` / `:vs [files]`, `:hsplit` / `:hs [files]`, `:vnew`, `:hnew`;
-- **config:** `:theme [name]`, `:config-open`, `:config-reload`, `:plugins`, `:plugin-enable` / `:plugin-disable <name>`, `:action <invocation>`;
+- **config:** `:theme [name]`, `:set <setting> [value]`, `:toggle <setting>`, `:config-open`, `:config-reload`, `:plugins`, `:plugin-enable` / `:plugin-disable <name>`, `:action <invocation>`;
 - **plugins:** `:magit`, `:magit-commit <message>`, `:tetris` (contrib), `:format`, `:lsp-info`, `:lsp-start`, `:lsp-stop`, `:lsp-restart`; `:repl [language]`, `:repl-send <text>`, `:repl-reload`, `:repl-interrupt`, `:repl-stop`, `:repl-restart`; `:chat`, `:chat-new`, `:chat-keep [all]` (`:chat-approve`), `:chat-discard [all]` (`:chat-deny`).
 
 ## 7. How to extend

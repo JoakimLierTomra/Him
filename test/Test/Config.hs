@@ -65,7 +65,7 @@ userConfigTests =
           assertEqual (Right defaultServers) (cfgServers <$> applyUserConfig uc)
   , test "unknown sections, modes and settings are reported, all of them" $
       assertEqual
-        (Left ["unknown section [keyz] (known: editor, keys, language-server, repl, chat, plugins)", "unknown setting editor.tabs (known in [editor]: scrolloff, show-hidden-files, tab-width, expand-tab, line-number, clipboard-provider, escape-timeout)", "unknown mode [keys.nromal] (known: normal, select, insert, command, picker, directory, completion, repl, chat)"])
+        (Left ["unknown section [keyz] (known: editor, keys, language-server, repl, chat, plugins)", "unknown setting editor.tabs (known in [editor]: scrolloff, show-hidden-files, tab-width, expand-tab, line-number, cursorline, rulers, clipboard-provider, escape-timeout)", "unknown mode [keys.nromal] (known: normal, select, insert, command, picker, directory, completion, repl, chat)"])
         (parseUserConfig "[keyz]\n[editor]\ntabs = 2\n[keys.nromal]\n")
   , test "a binding must be an action in quotes" $
       assertEqual (Left ["keys.normal.j: the value must be an action in quotes, e.g. \"move_line_down\""]) (parseUserConfig "[keys.normal]\nj = 5\n")
@@ -90,7 +90,7 @@ userConfigTests =
   , test "server settings must be a table" $
       assertEqual True (either (any ("settings/initialization-options: tables" `T.isInfixOf`)) (const False) (parseUserConfig "[language-server.haskell]\nsettings = 3\n"))
   , test "a new language needs a command" $
-      assertEqual (Left "language-server.zig: no built-in server, so a command is needed") (() <$ (applyUserConfig =<< either (Left . T.unlines) Right (parseUserConfig "[language-server.zig]\nargs = []\n")))
+      assertEqual (Left "language-server.cobol: no built-in server, so a command is needed") (() <$ (applyUserConfig =<< either (Left . T.unlines) Right (parseUserConfig "[language-server.cobol]\nargs = []\n")))
   , test "editor settings apply to the editor, also from sub-tables" $
       let uc = either (error . show) id (parseUserConfig "[editor]\nscrolloff = 7\nshow-hidden-files = true\nline-number = \"relative\"\n[editor.search]\nsmart-case = false\n[editor.cursor-shape]\ninsert = \"underline\"\n")
           o = edOptions (applyEditorOptions uc (newEditor (24, 80) (newDocument Nothing (buf ""))))

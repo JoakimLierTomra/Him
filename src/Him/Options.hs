@@ -36,6 +36,10 @@ data Options = Options
   , optExpandTab :: !Bool
   -- ^ @tab@ in insert mode inserts spaces up to the next tab stop.
   , optLineNumbers :: !LineNumbers
+  , optCursorLine :: !Bool
+  -- ^ The lines with a cursor are highlighted (@ui.cursorline@).
+  , optRulers :: ![Int]
+  -- ^ Columns (from 1) marked down the text area (@ui.virtual.ruler@).
   , optCursorNormal :: !CursorKind
   , optCursorInsert :: !CursorKind
   , optCursorSelect :: !CursorKind
@@ -71,6 +75,8 @@ defaultOptions =
     , optTabWidth = 4
     , optExpandTab = False
     , optLineNumbers = LineNumbersAbsolute
+    , optCursorLine = False
+    , optRulers = []
     , optCursorNormal = CursorKindBlock
     , optCursorInsert = CursorKindBar
     , optCursorSelect = CursorKindBlock
@@ -114,6 +120,9 @@ data OptionSpec = OptionSpec
   , osDoc :: !Text
   , osSet :: Value -> Options -> Either Text Options
   , osShow :: Options -> Text
+  , osValues :: ![Value]
+  -- ^ The values it takes, when they are few (a flag's, a choice's), for
+  -- completion and @:toggle@.
   }
 
 -- | The sub-tables, in the order the dump writes them (@""@ is @[editor]@
@@ -128,6 +137,10 @@ optionSpecs =
   , int "tab-width" "columns between tab stops, and one level of indentation where the file, its .editorconfig or its language do not say" 1 optTabWidth (\v o -> o {optTabWidth = v})
   , bool "expand-tab" "indent with spaces instead of tabs, where the file, its .editorconfig or its language do not say" optExpandTab (\v o -> o {optExpandTab = v})
   , choice "line-number" "absolute, relative or off" [("absolute", LineNumbersAbsolute), ("relative", LineNumbersRelative), ("off", LineNumbersOff)] optLineNumbers (\v o -> o {optLineNumbers = v})
+  , bool "cursorline" "highlight the lines with a cursor" optCursorLine (\v o -> o {optCursorLine = v})
+  , OptionSpec "rulers" "columns to mark down the text area, from 1 (e.g. [80, 120])" (\v o -> case v of
+      JArray vs | Just cols <- traverse column vs -> Right o {optRulers = cols}
+      _ -> Left "editor.rulers must be a list of columns, e.g. [80, 120]") (\o -> "[" <> T.intercalate ", " (map (T.pack . show) (optRulers o)) <> "]") []
   , choice "clipboard-provider" "the clipboard of the + and * registers: auto (the first that works here), or one of these" [(n, n) | n <- "auto" : map cbName systemProviders] optClipboardProvider (\v o -> o {optClipboardProvider = v})
   , int "escape-timeout" "milliseconds to wait after esc for a key sequence (read at startup)" 0 optEscapeTimeout (\v o -> o {optEscapeTimeout = v})
   , cursor "normal" optCursorNormal (\v o -> o {optCursorNormal = v})
@@ -154,19 +167,22 @@ optionSpecs =
     int key doc low get set =
       OptionSpec key (doc <> " (a number, at least " <> T.pack (show low) <> ")") (\v o -> case v of
         JInt n | n >= toInteger low, n <= toInteger (maxBound :: Int) -> Right (set (fromInteger n) o)
-        _ -> Left ("editor." <> key <> " must be a whole number, at least " <> T.pack (show low))) (T.pack . show . get)
+        _ -> Left ("editor." <> key <> " must be a whole number, at least " <> T.pack (show low))) (T.pack . show . get) []
     bool :: Text -> Text -> (Options -> Bool) -> (Bool -> Options -> Options) -> OptionSpec
     bool key doc get set =
       OptionSpec key doc (\v o -> case v of
         JBool b -> Right (set b o)
-        _ -> Left ("editor." <> key <> " must be true or false")) (\o -> if get o then "true" else "false")
+        _ -> Left ("editor." <> key <> " must be true or false")) (\o -> if get o then "true" else "false") [JBool False, JBool True]
     choice :: Eq a => Text -> Text -> [(Text, a)] -> (Options -> a) -> (a -> Options -> Options) -> OptionSpec
     choice key doc names get set =
       OptionSpec key doc (\v o -> case v of
         JString t | Just x <- lookup t names -> Right (set x o)
-        _ -> Left ("editor." <> key <> " must be one of " <> T.intercalate ", " (map (quote . fst) names))) (\o -> maybe "?" (quote . fst) (find ((== get o) . snd) names))
+        _ -> Left ("editor." <> key <> " must be one of " <> T.intercalate ", " (map (quote . fst) names))) (\o -> maybe "?" (quote . fst) (find ((== get o) . snd) names)) [JString n | (n, _) <- names]
     cursor mode = choice ("cursor-shape." <> mode) ("in " <> mode <> " mode: block, bar or underline" <> if mode == "command" then " (also pickers)" else "") [("block", CursorKindBlock), ("bar", CursorKindBar), ("underline", CursorKindUnderline)]
     quote t = "\"" <> t <> "\""
+    column = \case
+      JInt n | n >= 1, n <= 100000 -> Just (fromInteger n)
+      _ -> Nothing
 
 -- | Set one setting by its key; an unknown key is an error that lists
 -- the known ones of its table.

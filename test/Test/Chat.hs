@@ -30,7 +30,7 @@ import System.Timeout (timeout)
 import Him.Chat.Tools
 import Him.Chat.Transcript
 import Data.IntMap.Strict qualified as IntMap
-import Him.Diff (diffLines)
+import Him.Diff (diffBuffers, diffLines)
 import Him.Review (DisplayRow (..), approveHunk, approveOnto, denyHunk, displayRows, hunkAtLine, rowOfLine)
 import Him.Selection (primary, rangeHead)
 import Him.Position (Pos (..))
@@ -309,6 +309,11 @@ pureTests =
        in case diffLines base current of
             [h] -> assertEqual Nothing (approveOnto h base current disk)
             _ -> Left "expected one change"
+  , test "diffing buffers gives the same changes as diffing their lines, in large files too" $
+      let big = [T.pack (show i) | i <- [1 :: Int .. 5000]]
+          edited = take 2000 big <> ["X", "Y"] <> drop 2001 (take 4000 big) <> drop 4002 big
+          pairs = [(["a", "b", "c"], ["a", "X", "c"]), (["a", "b"], ["b"]), (["b"], ["a", "b"]), (big, edited), (big, big)]
+       in assertEqual [diffLines o n | (o, n) <- pairs] [diffBuffers (B.fromLines o) (B.fromLines n) | (o, n) <- pairs]
   , test "the change at a line: its added lines, or for a removal the line after it" $
       let changed = diffLines ["a", "b", "c"] ["a", "X", "c"]
           removed = diffLines ["a", "b", "c"] ["a", "c"]
@@ -317,7 +322,7 @@ pureTests =
   , test "a review shows each change's header and removed lines above its new lines" $
       case diffLines ["a", "b", "c"] ["a", "X", "c"] of
         hunks@(h : _) ->
-          let rows = displayRows (Just (Review 1 "a.txt" ["a", "b", "c"] hunks 0)) 3 0 6
+          let rows = displayRows (Just (Review 1 "a.txt" (B.fromLines ["a", "b", "c"]) hunks 0)) 3 0 6
            in assertEqual ([LineRow 0, HeaderRow 1 1 h, RemovedRow "b", LineRow 1, LineRow 2, EmptyRow], Just 3) (rows, rowOfLine rows 1)
         [] -> Left "expected a change"
   ]

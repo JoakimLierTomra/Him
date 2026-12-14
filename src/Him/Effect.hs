@@ -31,6 +31,7 @@ import Him.Picker (PickerItem)
 import Him.FileTree (WalkOptions)
 import Him.Repl (ReplConfig)
 import Him.Chat (ChatEvent, ChatRequest)
+import Him.PromptHistory (HistoryKind)
 
 data Effect
   = -- | Run another action, e.g. the one chosen in the command palette.
@@ -94,6 +95,8 @@ data Effect
   | TimerStop !Text
   | -- | Stop every timer of a plugin.
     TimerStopAll !Text
+  | -- | Keep a prompt history for the next run (newest first).
+    SaveHistory !HistoryKind ![Text]
   deriving stock (Eq, Show)
 
 -- | What a register read from the clipboard is for.
@@ -130,7 +133,7 @@ data Job
     LoadPreview !Int !FilePath
   deriving stock (Eq, Show)
 
-data JobKey = ScanJob | FilterJob | GrepJob | GitLoadJob !Int | GitDiffJob !Int | GitWriteJob !Int | SyntaxJob !Int | LspStartJob !Int | PreviewJob !FilePath
+data JobKey = ScanJob | FilterJob | GrepJob | GitLoadJob !Int | GitDiffJob !Int | GitWriteJob !Int | SyntaxJob !Int | LspStartJob !Int | PreviewJob
   deriving stock (Eq, Ord, Show)
 
 jobKey :: Job -> JobKey
@@ -144,7 +147,8 @@ jobKey = \case
   SyntaxStart d _ -> SyntaxJob d
   Highlight d _ _ _ _ -> SyntaxJob d
   LspEnsure d _ _ -> LspStartJob d
-  LoadPreview _ file -> PreviewJob file
+  -- One preview at a time: moving on cancels the last one's read.
+  LoadPreview _ _ -> PreviewJob
 
 data JobResult
   = FilesFound !Int ![FilePath]

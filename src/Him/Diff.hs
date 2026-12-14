@@ -10,6 +10,7 @@ module Him.Diff
   , HunkKind (..)
   , hunkKind
   , diffLines
+  , diffBuffers
   , applyHunks
   , mapLine
   , maxEdits
@@ -23,6 +24,8 @@ import Data.Array.Unboxed (UArray)
 import Data.Array.Unboxed qualified as U
 import Data.STRef (newSTRef, readSTRef, writeSTRef)
 import Data.Text (Text)
+import Him.Buffer (Buffer)
+import Him.Buffer qualified as Buffer
 
 -- | Lines @[oldStart, oldStart + oldCount)@ of the old text became lines
 -- @[newStart, newStart + newCount)@ of the new one. Numbered from 0.
@@ -58,6 +61,16 @@ diffLines old new =
       b = take (length new' - suffix) new'
    in map (shift prefix) (middle a b)
   where
+    shift k (Hunk os oc ns nc) = Hunk (os + k) oc (ns + k) nc
+
+-- | 'diffLines' for buffers. The lines they share at both ends are skipped
+-- a storage block at a time ('Buffer.commonLines'), so after a small edit
+-- of a large file only the lines around it are read.
+diffBuffers :: Buffer -> Buffer -> [Hunk]
+diffBuffers old new = map (shift prefix) (middle (window old) (window new))
+  where
+    (prefix, suffix) = Buffer.commonLines old new
+    window buf = take (Buffer.lineCount buf - prefix - suffix) (Buffer.linesFrom prefix buf)
     shift k (Hunk os oc ns nc) = Hunk (os + k) oc (ns + k) nc
 
 -- | Diff of the trimmed middle.

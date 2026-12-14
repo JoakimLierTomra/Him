@@ -109,6 +109,11 @@ changeTests =
       let big = B.fromRegions [(False, T.intercalate "\n" [T.pack (show i) | i <- [n .. n + 999 :: Int]]) | n <- [0, 1000 .. 9000]]
           (edited, _) = B.insertText (Pos 5500 1) "X" big
        in assertEqual (Just (Pos 5500 1, Pos 5500 1, "X")) (B.changeBetween big edited)
+  , test "equality: an edit undone in a large loaded file, and a change in it" $
+      let big = B.fromRegions [(False, T.intercalate "\n" [T.pack (show i) | i <- [n .. n + 999 :: Int]]) | n <- [0, 1000 .. 9000]]
+          (edited, _) = B.insertText (Pos 5500 1) "X" big
+          undone = B.deleteRange (Pos 5500 1) (Pos 5500 2) edited
+       in assertEqual (True, False, True) (undone == big, edited == big, B.fromText (B.toText big) == big)
   ]
   where
     chunks xs = let (a, z) = splitAt 6 xs in a : chunks z

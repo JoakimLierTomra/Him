@@ -1,3 +1,5 @@
+{-# LANGUAGE MagicHash #-}
+
 -- | Text storage. The representation ("Him.Buffer.Rope": a balanced tree
 -- of multi-line blocks) is hidden behind this interface.
 module Him.Buffer
@@ -27,12 +29,16 @@ module Him.Buffer
   , findForwardFrom
   , findBackwardBefore
   , changeBetween
+  , commonLines
   ) where
 
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Text.Array qualified as A
+import Data.Text.Internal qualified as TI
 import Data.Text.Unsafe (dropWord8, lengthWord8, takeWord8)
+import GHC.Exts (isTrue#, sameByteArray#)
 import Him.Buffer.Rope
 import Him.Position (Pos (..))
 
@@ -40,8 +46,11 @@ import Him.Position (Pos (..))
 -- Invariant: there is always at least one line.
 newtype Buffer = Buffer Rope
 
+-- | Unchanged storage blocks are skipped without looking at their text, so
+-- comparing a buffer with an edited copy (undo, the dirty flag) costs about
+-- a step per block plus the edited lines.
 instance Eq Buffer where
-  a == b = lineCount a == lineCount b && toLines a == toLines b
+  Buffer a == Buffer b = ropeLines a == ropeLines b && commonPrefixLines a b == ropeLines a
 
 instance Show Buffer where
   show b = "fromLines " <> show (toLines b)
@@ -247,6 +256,37 @@ posOfOffset firstLine b off = Pos (firstLine + k) (T.length (takeWord8 (off - bl
   where
     k = blockLineOfOffset b off
 
+-- | How many lines two texts share at the start, and after those at the
+-- end (unchanged storage blocks are skipped whole, see 'changeBetween').
+commonLines :: Buffer -> Buffer -> (Int, Int)
+commonLines (Buffer a) (Buffer b) = (prefix, min (min na nb - prefix) suffix)
+  where
+    na = ropeLines a
+    nb = ropeLines b
+    prefix = min na nb `min` commonPrefixLines a b
+    -- From the end: a block matches when it ends equally far from the end.
+    suffix = goS (ropeBlocksDownFrom (na - 1) a) (ropeBlocksDownFrom (nb - 1) b) 0
+    goS ((sa, ba) : ra) ((sb, bb) : rb) acc
+      | na - (sa + blockLines ba) == acc && nb - (sb + blockLines bb) == acc && sameBlock ba bb = goS ra rb (acc + blockLines ba)
+    goS _ _ acc = acc + length (takeWhile id (zipWith (==) (ropeLinesDownFrom (na - 1 - acc) a) (ropeLinesDownFrom (nb - 1 - acc) b)))
+
+-- | How many lines two texts share at the start: a storage block at a time
+-- where the blocks are equal, then line by line.
+commonPrefixLines :: Rope -> Rope -> Int
+commonPrefixLines a b = go (ropeBlocksFrom 0 a) (ropeBlocksFrom 0 b) 0
+  where
+    go ((sa, ba) : ra) ((sb, bb) : rb) acc
+      | sa == acc && sb == acc && sameBlock ba bb = go ra rb (acc + blockLines ba)
+    go _ _ acc = acc + length (takeWhile id (zipWith (==) (ropeLinesFrom acc a) (ropeLinesFrom acc b)))
+
+-- | Blocks with the same lines; a block an edit did not touch is the same
+-- storage in both texts, which is recognised without reading it.
+sameBlock :: Block -> Block -> Bool
+sameBlock x y = blockLines x == blockLines y && blockCR x == blockCR y && sameText (fst (blockRegion x)) (fst (blockRegion y))
+  where
+    sameText s@(TI.Text (A.ByteArray p) o l) t@(TI.Text (A.ByteArray q) o' l') =
+      (l == l' && o == o' && isTrue# (sameByteArray# p q)) || s == t
+
 -- | One edit that turns the first text into the second: the range of the
 -- old text (inclusive start, exclusive end, as positions in the old text)
 -- and its replacement. 'Nothing' when the texts are equal.
@@ -277,18 +317,7 @@ changeBetween old@(Buffer a) new@(Buffer b)
   where
     na = ropeLines a
     nb = ropeLines b
-    prefix = min na nb `min` commonPrefixLines
-    suffix = min (min na nb - prefix) commonSuffixLines
-    commonPrefixLines = goP (ropeBlocksFrom 0 a) (ropeBlocksFrom 0 b) 0
-    goP ((sa, ba) : ra) ((sb, bb) : rb) acc
-      | sa == acc && sb == acc && sameBlock ba bb = goP ra rb (acc + blockLines ba)
-    goP _ _ acc = acc + length (takeWhile id (zipWith (==) (ropeLinesFrom acc a) (ropeLinesFrom acc b)))
-    -- From the end: a block matches when it ends equally far from the end.
-    commonSuffixLines = goS (ropeBlocksDownFrom (na - 1) a) (ropeBlocksDownFrom (nb - 1) b) 0
-    goS ((sa, ba) : ra) ((sb, bb) : rb) acc
-      | na - (sa + blockLines ba) == acc && nb - (sb + blockLines bb) == acc && sameBlock ba bb = goS ra rb (acc + blockLines ba)
-    goS _ _ acc = acc + length (takeWhile id (zipWith (==) (ropeLinesDownFrom (na - 1 - acc) a) (ropeLinesDownFrom (nb - 1 - acc) b)))
-    sameBlock x y = blockLines x == blockLines y && blockCR x == blockCR y && fst (blockRegion x) == fst (blockRegion y)
+    (prefix, suffix) = commonLines old new
     advance (Pos l c) t = case T.splitOn "\n" t of
       [single] -> Pos l (c + T.length single)
       parts -> Pos (l + length parts - 1) (T.length (last parts))

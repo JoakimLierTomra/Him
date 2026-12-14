@@ -15,10 +15,11 @@ import Him.Mode (Mode (..))
 import Him.Search (Direction (..))
 import Him.Render.Frame
 import Him.Render.Theme
+import Him.LineEdit (scrollFor)
 
 drawCommandLine :: Theme -> Editor -> Rect -> Frame -> Frame
 drawCommandLine theme ed rect = case (edMode ed, edStatus ed) of
-  (CmdLine, _) -> putText (rectRow rect) (rectCol rect) (themeText theme) (promptLabel ed <> edCmdLine ed)
+  (CmdLine, _) -> putText (rectRow rect) (rectCol rect) (themeText theme) (T.take (rectWidth rect) (T.drop (commandLineScroll ed rect) (promptLabel ed <> edCmdLine ed)))
   (_, Just (Status Info msg)) -> putText (rectRow rect) (rectCol rect) (themeInfo theme) msg
   (_, Just (Status Error msg)) -> putText (rectRow rect) (rectCol rect) (themeError theme) msg
   -- Otherwise the diagnostic on the cursor's line, if any.
@@ -37,7 +38,15 @@ promptLabel ed = case edPrompt ed of
 
 commandLineCursor :: Editor -> Rect -> (Int, Int)
 commandLineCursor ed rect =
-  (rectRow rect, rectCol rect + min (rectWidth rect - 1) (T.length (promptLabel ed) + T.length (edCmdLine ed)))
+  (rectRow rect, rectCol rect + min (rectWidth rect - 1) (cursorColumn ed - commandLineScroll ed rect))
+
+-- | The cursor's column in the prompt and the line.
+cursorColumn :: Editor -> Int
+cursorColumn ed = T.length (promptLabel ed) + max 0 (min (T.length (edCmdLine ed)) (edCmdCursor ed))
+
+-- | How far a long line is scrolled so the cursor shows.
+commandLineScroll :: Editor -> Rect -> Int
+commandLineScroll ed rect = scrollFor (rectWidth rect) (cursorColumn ed)
 
 -- | What the command line shows for a file operation.
 fileActionLabel :: FileAction -> T.Text

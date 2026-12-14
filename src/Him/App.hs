@@ -41,6 +41,7 @@ import Him.Terminal.Raw (withRawTerminal)
 import Him.Terminal.Size (getWindowSize, onResize)
 import System.Exit (die)
 import Him.Session
+import Him.PromptHistory (loadHistories, saveHistory)
 
 -- | Run the editor, opening the given files (the first one is shown).
 run :: [FilePath] -> IO ()
@@ -66,7 +67,8 @@ runWith every notice files = do
     startInputReader (optEscapeTimeout (userOptions userConfig)) events
     runtime <- newRuntime config (atomically . writeTChan events)
     -- Start what the first document needs (its git state) before any key.
-    let opened = applyEditorOptions userConfig (openAll size docs)
+    histories <- loadHistories
+    let opened = (applyEditorOptions userConfig (openAll size docs)) {edHistories = histories}
     start <- execStateT (housekeeping config) (withPlugins config opened) {edStatus = Status Error <$> (problem <|> themeProblem <|> notice)}
     mapM_ (Runtime.perform runtime) (edEffects start)
     configRef <- newIORef config
@@ -185,6 +187,7 @@ eventLoop (Loop configRef userRef themeRef trueColor previewRef shownRef every) 
       ReloadConfig -> reloadConfig ed
       ChangeTheme t -> changeTheme ed t
       PluginCommand (Just (name, on)) -> setPlugin ed name on
+      SaveHistory kind entries -> ed <$ saveHistory kind entries
       Suspend -> do
         suspend
         -- The window may have changed meanwhile.

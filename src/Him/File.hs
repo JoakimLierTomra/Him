@@ -18,7 +18,7 @@ module Him.File
   , encodeBuilder
   ) where
 
-import Control.Exception (IOException, evaluate, try)
+import Control.Exception (IOException, evaluate, finally, onException, try)
 import Data.Bits ((.&.))
 import Data.ByteString.Unsafe (unsafePackCStringLen)
 import Data.Word (Word8)
@@ -45,9 +45,13 @@ import Him.Document
 import Him.EditorConfig (editorConfigIndent)
 import Him.Indent (detectIndent, noHint, orElse)
 import Him.Language (Language (..), detectLanguage, languages)
-import System.FilePath (takeDirectory)
-import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist)
-import System.IO (BufferMode (..), Handle, IOMode (..), hFileSize, hGetBuf, hIsEOF, hPutBuf, hSetBuffering, withBinaryFile)
+import System.FilePath (takeDirectory, takeFileName)
+import System.Directory (canonicalizePath, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, removeFile, renameFile)
+import System.IO (BufferMode (..), Handle, IOMode (..), hClose, hFileSize, hGetBuf, hIsEOF, hPutBuf, hSetBuffering, openBinaryTempFile, withBinaryFile)
+import System.Posix.Files (fileMode, fileOwner, getFileStatus, linkCount, setFileMode)
+import System.Posix.IO (closeFd, handleToFd)
+import System.Posix.Unistd (fileSynchronise)
+import System.Posix.User (getEffectiveUserID)
 
 -- | Load a file. A file that does not exist yet gives an empty document bound
 -- to that path (it is created on the first save).
@@ -157,13 +161,46 @@ completePrefix bs = case [i | i <- [len - 1, len - 2 .. max 0 (len - 4)], B.inde
       | otherwise = 1
 
 -- | Write the document to a path. Returns the number of bytes written.
+--
+-- An existing file is replaced whole: the text goes to a new file next to
+-- it, which is synced and renamed over it, so a crash or a full disk never
+-- leaves half a file. Where a rename would lose something (another hard
+-- link to the file, an owner other than us, a directory we cannot create
+-- files in) the file is written in place instead. A symbolic link stays,
+-- and the file it points to is replaced.
 saveDocument :: FilePath -> Document -> IO (Either Text Int)
 saveDocument path doc =
-  -- Missing directories are created (a first ~/.config/him/config.toml).
-  try (createDirectoryIfMissing True (takeDirectory path) >> withBinaryFile path WriteMode write) >>= \case
+  try save >>= \case
     Left e -> pure (Left (T.pack (show (e :: IOException))))
     Right n -> pure (Right (fromIntegral n))
   where
+    save = do
+      -- Missing directories are created (a first ~/.config/him/config.toml).
+      createDirectoryIfMissing True (takeDirectory path)
+      exists <- doesFileExist path
+      if not exists
+        then withBinaryFile path WriteMode write
+        else do
+          target <- canonicalizePath path
+          status <- getFileStatus target
+          me <- getEffectiveUserID
+          if linkCount status /= 1 || fileOwner status /= me
+            then withBinaryFile target WriteMode write
+            else
+              try @IOException (openBinaryTempFile (takeDirectory target) ("." <> takeFileName target <> ".him")) >>= \case
+                Left _ -> withBinaryFile target WriteMode write
+                Right (temp, h) -> replace target (fileMode status) temp h
+    replace target mode temp h =
+      ( do
+          n <- write h
+          -- (Flushes and closes the handle, keeping the descriptor.)
+          fd <- handleToFd h
+          fileSynchronise fd `finally` closeFd fd
+          setFileMode temp (mode .&. 0o7777)
+          renameFile temp target
+          pure n
+      )
+        `onException` (hClose h >> try @IOException (removeFile temp))
     write h = do
       hSetBuffering h (BlockBuffering (Just (64 * 1024)))
       writeDocument h doc

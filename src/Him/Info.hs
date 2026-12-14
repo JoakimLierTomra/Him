@@ -61,14 +61,16 @@ keyInfo config ed = do
       Nothing -> renderInvocation inv
 
 -- | While the command name is typed: the commands it could be. After it:
--- the command's description, or the candidates of the last @tab@.
+-- the candidates for the argument being typed, or the command's
+-- description. While @tab@ steps through candidates: those, the one on
+-- the line highlighted.
 exInfo :: [ExCommand] -> Editor -> Maybe InfoBox
 exInfo table ed
-  | Just cc <- edCompletions ed =
-      Just (InfoBox "complete" [(c, "") | c <- ccShown cc] BottomLeft (ccSelected cc))
+  | Just cc <- edCompletions ed, Just _ <- ccSelected cc = completeBox cc
   | T.null rest = case matching of
       [] -> Nothing
       cs -> Just (InfoBox "commands" (map row cs) BottomLeft Nothing)
+  | Just cc <- edCompletions ed, not (null (ccShown cc)) = completeBox cc
   | otherwise = case [c | c <- table, name `elem` exNames c] of
       c : _ -> Just (InfoBox "command" [row c] BottomLeft Nothing)
       [] -> Nothing
@@ -76,6 +78,7 @@ exInfo table ed
     (name, rest) = T.break (== ' ') (edCmdLine ed)
     matching = [c | c <- table, any (name `T.isPrefixOf`) (exNames c)]
     row c = (T.intercalate ", " (exNames c), exDoc c)
+    completeBox cc = Just (InfoBox "complete" [(c, "") | c <- ccShown cc] BottomLeft (ccSelected cc))
 
 -- | While match mode waits for a key (@m i@, @m a@, @m s@, @m d@, @m r@):
 -- the keys it takes. A find (@f@, @t@) and @r@ take any character, so they

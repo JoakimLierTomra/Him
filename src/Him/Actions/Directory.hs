@@ -92,7 +92,7 @@ actions =
         Just dir -> k dir d
         Nothing -> failWith "not a directory listing"
     prompt act initial = do
-      modify' (\e -> e {edPrompt = FilePrompt act, edCmdLine = initial, edPreviewPending = False})
+      modify' (startPrompt (FilePrompt act) initial)
       setMode CmdLine
 
 cursorLine :: Document -> Int

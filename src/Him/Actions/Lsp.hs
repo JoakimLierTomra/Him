@@ -122,7 +122,7 @@ actions =
       case docLsp (edDoc ed) of
         LspAttached _ -> do
           let ((l, c), word) = wordAroundCursor ed
-          modify' (\e -> e {edPrompt = RenamePrompt (l, c), edCmdLine = word, edCompletions = Nothing})
+          modify' (startPrompt (RenamePrompt (l, c)) word)
           setMode CmdLine
         _ -> failWith "no language server for this file"
   , simple "format_document" GLsp "Format the file with the language server" formatDocument

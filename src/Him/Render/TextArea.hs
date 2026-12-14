@@ -59,6 +59,11 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
     doc = edDoc ed
     buf = docBuffer doc
     tabWidth = optTabWidth (edOptions ed)
+    -- The lines with a cursor, when highlighted (in the focused window).
+    cursorLines = optCursorLine (edOptions ed) && focused
+    primaryLine = if cursorLines then posLine (rangeHead prim) else -1
+    secondaryLines = if cursorLines then [posLine (rangeHead r) | r <- onScreen, r /= prim] else []
+    rulers = optRulers (edOptions ed)
     View top left = edView ed
     sel = docSelection doc
     prim = primary sel
@@ -154,7 +159,7 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
           remember (copyCells (prevRowOf screenRow) screenRow (rectCol rect) (rectWidth rect) p f)
       | otherwise = remember (putCells screenRow (rectCol rect) visible f)
       where
-        key = RowKey line text spans cursors left (rectCol rect) (rectWidth rect) cls syntax [(a, b, sevRank sev) | (a, b, sev) <- underlines] annotations highlights
+        key = RowKey line text spans cursors left (rectCol rect) (rectWidth rect) cls syntax [(a, b, sevRank sev) | (a, b, sev) <- underlines] annotations highlights (tabWidth, lineKind, rulers)
         highlights = IntMap.findWithDefault [] line highlightsByLine
         annotations = IntMap.findWithDefault [] line annotationsByLine
         underlines = IntMap.findWithDefault [] line diagnosticsByLine
@@ -176,13 +181,24 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
           Nothing -> syntaxAt i
           Just sev -> over (themeDiagnosticText theme sev) (syntaxAt i)
         cls = lineClass line
-        base = case cls of
+        classStyle = case cls of
           1 -> headerStyle
           2 -> dirStyle
           3 -> pendingStyle
           c | c >= 30 -> inputStyle
           c | Just st <- lookup c chatStyles -> st
           _ -> textStyle
+        -- The cursor line is coloured under everything else on it (not in
+        -- the chat, whose rows have colours of their own).
+        lineKind
+          | cls >= 10 = 0
+          | line == primaryLine = 1
+          | line `elem` secondaryLines = 2
+          | otherwise = 0 :: Int
+        base = case lineKind of
+          1 -> over (themeCursorLine theme True) classStyle
+          2 -> over (themeCursorLine theme False) classStyle
+          _ -> classStyle
         remember fr = fr {frameRowKeys = Map.insert (screenRow, rectCol rect) key (frameRowKeys fr)}
         screenRow = rectRow rect + r
         text = lineAt line buf
@@ -206,7 +222,7 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
         lineCells
           | plain = zipWith (\i ch -> Cell ch (styled i)) [0 ..] (T.unpack text) <> lineEndCell
           | otherwise = concatMap charCells (layoutLine tabWidth text) <> lineEndCell
-        visible = annotate . fillRow $
+        visible = markRulers . fillCursorLine . annotate . fillRow $
           if plain
             then take (rectWidth rect) (drop left lineCells)
             else fixEdges (take (rectWidth rect) (drop left lineCells))
@@ -218,6 +234,15 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
                   row = take (rectWidth rect) (cs <> extra)
                in row <> replicate (rectWidth rect - length row) (Cell ' ' base)
           | otherwise = cs
+        fillCursorLine cs
+          | lineKind /= 0 = cs <> replicate (rectWidth rect - length cs) (Cell ' ' base)
+          | otherwise = cs
+        -- A ruler's column, past the line's end too.
+        markRulers cs = case [c | ruler <- rulers, let c = ruler - 1 - left, c >= 0, c < rectWidth rect] of
+          [] -> cs
+          cols ->
+            let padded = cs <> replicate (maximum cols + 1 - length cs) (Cell ' ' base)
+             in [if j `elem` cols then Cell ch (over (themeRuler theme) st) else cell | (j, cell@(Cell ch st)) <- zip [0 :: Int ..] padded]
         charCells (i, _, w, c) =
           let style = styled i
            in if isWide c

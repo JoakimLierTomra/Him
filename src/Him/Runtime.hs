@@ -10,20 +10,22 @@ module Him.Runtime
   , reconfigure
   ) where
 
-import Control.Concurrent (ThreadId, forkIO, getNumCapabilities, killThread, setNumCapabilities, threadDelay)
+import Control.Concurrent (ThreadId, forkIO, myThreadId, getNumCapabilities, killThread, setNumCapabilities, threadDelay)
 import GHC.Conc (getNumProcessors)
 import Control.Concurrent.MVar (MVar, modifyMVar, modifyMVar_, newEmptyMVar, newMVar, putMVar, readMVar, tryReadMVar)
 import Control.Monad (unless, when)
+import Data.Set (Set)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Him.Lsp.Config (ServerConfig (..), serverFor)
-import Him.Lsp.Server (Server, findRoot, sendMessage, startServer, stopServer)
+import Him.Lsp.Server (Server, findRoot, resolveServer, sendMessage, serverRoot, startServer, stopServer)
 import Him.Repl (ReplConfig (..))
 import Him.Chat (ChatConfig (..), ChatEvent (..), ChatProvider (..), ChatSession (..))
 import Him.Config (Config (..))
 import Him.Repl.Process (ReplProcess, interruptRepl, sendRepl, startRepl, stopRepl)
 import Him.Lsp.State (ServerInfo)
-import Control.Exception (IOException, bracket_, try)
+import Control.Exception (IOException, bracket, bracket_, finally, try)
 import Data.ByteString qualified as BS
 import Him.Document (Document (..))
 import Him.File (loadDocument)
@@ -49,7 +51,7 @@ import Him.Grep (chunkSize, grepFiles, hitChunk)
 import Him.Search (compileNeedle)
 import Data.Foldable (for_)
 import Him.Syntax (SyntaxProvider, SyntaxSession (..), startSyntax)
-import Him.Language (detectLanguage, languages)
+import Him.Language (Language (..), detectLanguage, languages)
 import Data.Unique (Unique, newUnique)
 import Him.Spawn (Spawned, sendSpawned, spawnLines, stopSpawned)
 
@@ -76,6 +78,8 @@ data Runtime = Runtime
   , rtSearches :: MVar (Int, Int)
   -- ^ How many global searches run, and the capabilities to go back to
   -- when none does ('withSearchCapabilities').
+  , rtMissingServers :: IORef (Set Text)
+  -- ^ Languages whose servers were found not installed (said once).
   }
 
 newRuntime :: Config -> (Event -> IO ()) -> IO Runtime
@@ -89,7 +93,8 @@ newRuntime config post = do
   processes <- newMVar Map.empty
   timers <- newMVar Map.empty
   searches <- newMVar (0, 1)
-  pure (Runtime post jobs (cfgSyntaxProviders config) sessions configRef replProcesses chats servers processes timers searches)
+  missing <- newIORef Set.empty
+  pure (Runtime post jobs (cfgSyntaxProviders config) sessions configRef replProcesses chats servers processes timers searches missing)
 
 -- | Use another config's tables from now on (after a reload; running
 -- servers and REPLs keep running).
@@ -101,9 +106,15 @@ reconfigure rt = writeIORef (rtConfig rt)
 perform :: Runtime -> Effect -> IO ()
 perform rt = \case
   StartJob job -> modifyMVar_ (rtJobs rt) $ \jobs -> do
-    mapM_ killThread (Map.lookup (jobKey job) jobs)
-    tid <- forkIO (runJob rt job)
-    pure (Map.insert (jobKey job) tid jobs)
+    mapM_ killThread (Map.lookup key jobs)
+    tid <- forkIO (runJob rt job `finally` forget)
+    pure (Map.insert key tid jobs)
+    where
+      key = jobKey job
+      -- A finished job leaves the table (unless a newer one took its key).
+      forget = do
+        me <- myThreadId
+        modifyMVar_ (rtJobs rt) (pure . Map.update (\t -> if t == me then Nothing else Just t) key)
   CancelJob key -> modifyMVar_ (rtJobs rt) $ \jobs -> do
     mapM_ killThread (Map.lookup key jobs)
     pure (Map.delete key jobs)
@@ -328,29 +339,38 @@ runJob rt = \case
     post (EvJob (SyntaxStarted doc (fst <$> started)))
   LspEnsure doc language file -> (cfgServers <$> readIORef (rtConfig rt)) >>= \table -> case serverFor table language of
     Nothing -> post (EvJob (LspUnavailable doc "no language server configured"))
-    Just config -> do
-      absolute <- makeAbsolute file
-      root <- findRoot (scRoots config) absolute
-      let key = T.pack (scCommand config <> " " <> root)
-      -- The first document for a key starts the server; others wait for it.
-      (started, fresh) <- modifyMVar (rtServers rt) $ \servers -> case Map.lookup key servers of
-        Just v -> pure (servers, (v, False))
-        Nothing -> do
-          v <- newEmptyMVar
-          pure (Map.insert key v servers, (v, True))
-      when fresh $ do
-        result <- startServer config root (post . EvJob . LspMessage key) $ do
-          -- Only report the exit of the server still registered under the
-          -- key (not one that was stopped or replaced by a restart).
-          current <- modifyMVar (rtServers rt) $ \servers ->
-            if Map.lookup key servers == Just started
-              then pure (Map.delete key servers, True)
-              else pure (servers, False)
-          when current (post (EvJob (LspExited key)))
-        putMVar started result
-      readMVar started >>= \case
-        Right (_, info) -> post (EvJob (LspReady doc key absolute (scLanguageId config) info))
-        Left e -> post (EvJob (LspUnavailable doc e))
+    Just configured ->
+      resolveServer configured >>= \case
+        Left tried -> do
+          -- Said once per language: most people do not have every server.
+          fresh <- atomicModifyIORef' (rtMissingServers rt) (\seen -> (Set.insert (langName language) seen, Set.notMember (langName language) seen))
+          post . EvJob . LspUnavailable doc $
+            if fresh
+              then "none installed for " <> langName language <> " (" <> T.intercalate ", " (map T.pack tried) <> ")"
+              else "no language server configured"
+        Right config -> do
+          absolute <- makeAbsolute file
+          root <- serverRoot (scRoots config) absolute
+          let key = T.pack (scCommand config <> " " <> root)
+          -- The first document for a key starts the server; others wait for it.
+          (started, fresh) <- modifyMVar (rtServers rt) $ \servers -> case Map.lookup key servers of
+            Just v -> pure (servers, (v, False))
+            Nothing -> do
+              v <- newEmptyMVar
+              pure (Map.insert key v servers, (v, True))
+          when fresh $ do
+            result <- startServer config root (post . EvJob . LspMessage key) $ do
+              -- Only report the exit of the server still registered under the
+              -- key (not one that was stopped or replaced by a restart).
+              current <- modifyMVar (rtServers rt) $ \servers ->
+                if Map.lookup key servers == Just started
+                  then pure (Map.delete key servers, True)
+                  else pure (servers, False)
+              when current (post (EvJob (LspExited key)))
+            putMVar started result
+          readMVar started >>= \case
+            Right (_, info) -> post (EvJob (LspReady doc key absolute (scLanguageId config) info))
+            Left e -> post (EvJob (LspUnavailable doc e))
   LoadPreview maxSize file -> do
     -- Binary and very large files are not shown.
     size <- try @IOException (getFileSize file)
@@ -362,13 +382,13 @@ runJob rt = \case
       _ -> either Left (Right . docBuffer) <$> loadDocument file
     post (EvJob (PreviewLoaded file result))
     -- Then its highlighting, from a session of its own (closed after).
+    -- (Closed even when a newer preview cancels this one.)
     for_ result $ \buffer -> for_ (detectLanguage languages file (Buffer.lineAt 0 buffer)) $ \language ->
-      startSyntax (rtProviders rt) language >>= \case
+      bracket (startSyntax (rtProviders rt) language) (mapM_ (ssClose . snd)) $ \case
         Nothing -> pure ()
         Just (_, s) -> do
           ssUpdate s 0 buffer []
           spans <- ssHighlight s 0 (min (Buffer.lineCount buffer) previewHighlightLines - 1)
-          ssClose s
           _ <- evaluate (IntMap.size spans)
           post (EvJob (PreviewHighlighted file spans))
   Highlight doc version buffer from to -> do

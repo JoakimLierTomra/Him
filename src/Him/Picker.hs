@@ -123,6 +123,8 @@ data Picker = Picker
   { pkTitle :: !Text
   , pkItems :: !(Seq PickerItem)
   , pkQuery :: !Text
+  , pkCursor :: !Int
+  -- ^ The cursor in the query, a character index ("Him.LineEdit").
   , pkMatches :: !Matches
   -- ^ What the query matches, best first (kept up to date by 'setQuery'
   -- and 'addItems', so rendering does not filter again).
@@ -164,7 +166,7 @@ data Picker = Picker
   deriving stock (Eq, Show)
 
 newPicker :: Text -> [PickerItem] -> Picker
-newPicker title items = refilter (Picker title (numbered 0 items) "" (Ranked []) 0 0 0 False False StaticItems (labelWidth items) IntSet.empty True "picker_open" Nothing (-1, 0) defaultColumns False)
+newPicker title items = refilter (Picker title (numbered 0 items) "" 0 (Ranked []) 0 0 0 False False StaticItems (labelWidth items) IntSet.empty True "picker_open" Nothing (-1, 0) defaultColumns False)
 
 -- | A picker's matches.
 data Matches
@@ -244,9 +246,10 @@ numbered n items = Seq.fromList (zipWith (\i item -> item {piId = i}) [n ..] ite
 labelWidth :: [PickerItem] -> Int
 labelWidth items = maximum (0 : map piLength items)
 
--- | Change the query, filter again, and select the best match.
+-- | Change the query, filter again, and select the best match. A new query
+-- puts the cursor at its end; the same one keeps it.
 setQuery :: Text -> Picker -> Picker
-setQuery q p = refilter p {pkQuery = q, pkSelected = 0}
+setQuery q p = refilter p {pkQuery = q, pkCursor = if q == pkQuery p then pkCursor p else T.length q, pkSelected = 0}
 
 -- | Items that arrived (from a background scan): filter again, keeping the
 -- selection where it is when possible.

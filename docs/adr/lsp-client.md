@@ -16,8 +16,17 @@
   - the initialize handshake, which advertises UTF-8 positions.
 
   The runtime starts one server per (command, project root) on demand (`LspEnsure`).
-  Roots come from markers in `Him.Lsp.Config`. The runtime forwards `LspSend` effects
-  and stops the servers on quit.
+  Roots come from markers in `Him.Lsp.Config`, else the git root, else the file's
+  directory (`serverRoot`).
+  - **Which server:** a language has one server, with fallback candidates
+    (`scFallbacks`, e.g. pyright, then basedpyright, pylsp). The first one installed is
+    used (`resolveServer`). A candidate is a name on `PATH`, or a path with `~` and `*`;
+    a `*` takes the highest version, e.g. `~/Qt/*/gcc_64/bin/qmlls`.
+  - **Missing servers:** if none is installed, that is said once per language.
+  - **Your config:** a `command` in the config file replaces the candidates, unless it
+    is the built-in one.
+
+  The runtime forwards `LspSend` effects and stops the servers on quit.
 - **Editor side:** the state is pure (`Him.Lsp.State`):
   - documents attach to a server (`docLsp`);
   - requests are remembered as `Pending` values by id, so a reply is applied by a pure

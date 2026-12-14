@@ -89,6 +89,10 @@ stack install                # build and install the built binary
 the chat and plugins. `him --dump-default-config` prints every default, with what each
 key does. `:config-open` edits the file and `:config-reload` applies it.
 
+Change a setting for the current session only:
+- `:set rulers [80, 120]` (also `:set cursorline=true`)
+- `:toggle cursorline` switches a flag, or steps through a choice.
+
 Debug logging: set the `HIM_LOG` env var.
 
 ## Layout

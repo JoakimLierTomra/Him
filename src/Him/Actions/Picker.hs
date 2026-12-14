@@ -5,6 +5,7 @@
 module Him.Actions.Picker
   ( actions
   , pickerInsert
+  , editQuery
   , applyJobResult
   , pickerHousekeeping
   ) where
@@ -33,6 +34,7 @@ import Him.Picker
 import Him.Grep (addChunks, noHits)
 import Him.FileTree (WalkOptions (..))
 import Him.Options (Options (..))
+import Him.LineEdit (LineEdit (..), applyLineEdit, insertChar)
 
 actions :: [Action]
 actions =
@@ -70,7 +72,7 @@ actions =
             Nothing -> case piTarget item of
               PickAction name needsArgs
                 | needsArgs -> do
-                    modify' (\e -> e {edPrompt = ExPrompt Normal, edCmdLine = "action " <> name <> " ", edCompletions = Nothing})
+                    modify' (startPrompt (ExPrompt Normal) ("action " <> name <> " "))
                     setMode CmdLine
                 | otherwise -> request (RunAction (Invocation name []))
               PickCodeAction act -> Lsp.runCodeAction act
@@ -95,8 +97,8 @@ actions =
         _ -> pickerInsert '\''
   , simple "picker_preview_down" GPrompt "Scroll the preview down half a page" (scrollPreview 1)
   , simple "picker_preview_up" GPrompt "Scroll the preview up half a page" (scrollPreview (-1))
-  , simple "picker_backspace" GPrompt "Delete the last character of the query" $
-      changeQuery (T.dropEnd 1)
+  , simple "picker_backspace" GPrompt "Delete the character before the cursor in the query" $
+      editQuery (applyLineEdit DeleteBackward)
   ]
   where
     open = openPicker
@@ -170,7 +172,18 @@ walkOptions o = WalkOptions (optPickerHidden o) (optPickerGitIgnore o) (optPicke
 
 -- | Typing narrows the picker.
 pickerInsert :: Char -> EditorM ()
-pickerInsert c = changeQuery (`T.snoc` c)
+pickerInsert c = editQuery (insertChar c)
+
+-- | Edit the query at its cursor ("Him.LineEdit"); moving the cursor
+-- alone does not filter again.
+editQuery :: ((T.Text, Int) -> (T.Text, Int)) -> EditorM ()
+editQuery f =
+  gets edPicker >>= \case
+    Nothing -> pure ()
+    Just p -> do
+      let (q, c) = f (pkQuery p, pkCursor p)
+      when (q /= pkQuery p) (changeQuery (const q))
+      onPicker (\x -> x {pkCursor = c})
 
 onPicker :: (Picker -> Picker) -> EditorM ()
 onPicker f = modify' (\e -> e {edPicker = f <$> edPicker e})
@@ -185,18 +198,18 @@ changeQuery f =
     Just p0 -> changeQueryOf p0 {pkPreviewScroll = (-1, 0)}
   where
     changeQueryOf p = case pkSource p of
-      StaticItems -> refresh p {pkQuery = query, pkSelected = 0}
+      StaticItems -> refresh p {pkQuery = query, pkCursor = T.length query, pkSelected = 0}
       -- The server filters: ask again, keep showing the last answer.
       ServerQuery server -> do
-        modify' (\e -> e {edPicker = Just p {pkQuery = query, pkStale = True}})
+        modify' (\e -> e {edPicker = Just p {pkQuery = query, pkCursor = T.length query, pkStale = True}})
         Lsp.queryWorkspaceSymbols server (pkGeneration p) query
       -- Search again; the last hits stay (stale) until new ones arrive.
       GrepQuery
         | T.null query -> do
-            modify' (\e -> e {edPicker = Just (setHits noHits p) {pkQuery = query, pkSelected = 0, pkLoading = False, pkStale = False, pkMarked = IntSet.empty}})
+            modify' (\e -> e {edPicker = Just (setHits noHits p) {pkQuery = query, pkCursor = T.length query, pkSelected = 0, pkLoading = False, pkStale = False, pkMarked = IntSet.empty}})
             request (CancelJob GrepJob)
         | otherwise -> do
-            modify' (\e -> e {edPicker = Just p {pkQuery = query, pkLoading = True, pkStale = True}})
+            modify' (\e -> e {edPicker = Just p {pkQuery = query, pkCursor = T.length query, pkLoading = True, pkStale = True}})
             o <- gets edOptions
             request (StartJob (GrepFiles (pkGeneration p) query (walkOptions o) "."))
       where
@@ -229,8 +242,7 @@ applyJobResult result =
       ScanFinished gen
         | gen == pkGeneration p -> Just (modify' (\e -> e {edPicker = Just p {pkLoading = False}}))
       PreviewLoaded file loaded ->
-        Just $ modify' $ \e ->
-          e {edPreviews = capped (Map.insert file (either PreviewNone (`PreviewText` mempty) loaded) (edPreviews e))}
+        Just . modify' . cache file $ either PreviewNone (`PreviewText` mempty) loaded
       PreviewHighlighted file spans ->
         Just $ modify' $ \e ->
           let withSpans = \case
@@ -264,7 +276,9 @@ pickerHousekeeping = do
       , Just file <- fileOf (piTarget item)
       , Just (_, Left _) <- previewFor ed (piTarget item)
       , Map.notMember file (edPreviews ed) -> do
-          modify' (\e -> e {edPreviews = Map.insert file PreviewLoading (edPreviews e)})
+          -- Only one file loads at a time: starting this read cancels the
+          -- last, which must be asked again when it is selected again.
+          modify' (\e -> e {edPreviews = Map.insert file PreviewLoading (Map.filter (/= PreviewLoading) (edPreviews e))})
           request (StartJob (LoadPreview (optPreviewMaxSize (edOptions ed)) file))
     _ -> pure ()
   where
@@ -273,6 +287,16 @@ pickerHousekeeping = do
       PickPosition file _ _ _ -> Just file
       _ -> Nothing
 
--- | Keep the preview cache small (the most recent reads matter).
-capped :: Map.Map FilePath Preview -> Map.Map FilePath Preview
-capped m = if Map.size m > 64 then Map.fromList (take 32 (Map.toList m)) else m
+-- | Add a file's preview to the cache, which keeps the most recently read
+-- ones.
+cache :: FilePath -> Preview -> Editor -> Editor
+cache file preview e =
+  e
+    { edPreviews = foldr Map.delete (Map.insert file preview (edPreviews e)) dropped
+    , edPreviewOrder = kept
+    }
+  where
+    (kept, dropped) = splitAt previewCacheSize (file : filter (/= file) (edPreviewOrder e))
+
+previewCacheSize :: Int
+previewCacheSize = 32

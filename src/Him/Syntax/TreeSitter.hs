@@ -297,7 +297,7 @@ highlightLines grammar cursor tree bytes starts buffer from to = do
       -- queries are written for: general fallbacks such as
       -- (identifier) @variable come first.
       ordered = sortOn (\(c, _) -> (cEnd c - cStart c, negate (cPattern c))) named
-      pieces = IntMap.fromListWith (flip (<>)) [(row, [sp]) | (c, name) <- ordered, (row, sp) <- perLine c name, row >= from', row <= to']
+      pieces = IntMap.fromListWith (flip (<>)) [(row, [sp]) | (c, name) <- ordered, (row, sp) <- perLine c name]
   pure (IntMap.union (IntMap.map flatten pieces) (IntMap.fromList [(l, []) | l <- [from' .. to']]))
   where
     (_, lastLine) = bounds starts
@@ -331,9 +331,10 @@ highlightLines grammar cursor tree bytes starts buffer from to = do
       Unsupported -> False
     -- Captures that are not highlights.
     shown name = not ("_" `T.isPrefixOf` name) && name `notElem` ["spell", "nospell", "conceal", "none"] && not ("local." `T.isPrefixOf` name)
+    -- (Only the window's rows: a capture can be a whole long comment.)
     perLine c name =
       [ (row, LineSpan s e name)
-      | row <- [cStartRow c .. cEndRow c]
+      | row <- [max from' (cStartRow c) .. min to' (cEndRow c)]
       , let line = Buffer.lineAt row buffer
             s = if row == cStartRow c then charCol line (cStartCol c) else 0
             e = if row == cEndRow c then charCol line (cEndCol c) else T.length line

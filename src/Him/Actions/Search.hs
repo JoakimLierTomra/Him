@@ -35,7 +35,7 @@ actions =
       searchSelection >>= mapM_ (\t -> info ("search: " <> t))
   , simple "select_matches" GSelection "Select the matches of a pattern inside the selection (s)" $ do
       sel <- docSelection <$> getDoc
-      modify' (\e -> e {edCmdLine = "", edPrompt = SelectPrompt sel, edPreviewPending = False})
+      modify' (startPrompt (SelectPrompt sel) "")
       setMode CmdLine
   , action "search_text" GSearch "Search forward for the given text" (text "pattern") $ \pattern -> do
       setSearchRegister pattern
@@ -64,7 +64,7 @@ lastSearch = listToMaybe <$> getRegister searchRegister
 startSearch :: Direction -> EditorM ()
 startSearch dir = do
   sel <- docSelection <$> getDoc
-  modify' (\e -> e {edCmdLine = "", edPrompt = SearchPrompt dir sel, edPreviewPending = False})
+  modify' (startPrompt (SearchPrompt dir sel) "")
   setMode CmdLine
 
 -- | Enter on the search prompt. An empty pattern repeats the last search.

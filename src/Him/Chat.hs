@@ -22,6 +22,7 @@ module Him.Chat
 import Data.IntMap.Strict (IntMap)
 import Data.IntMap.Strict qualified as IntMap
 import Data.Text (Text)
+import Him.Buffer (Buffer)
 import Him.Diff (Hunk)
 import Him.Json (Value)
 import Him.Position (Pos (..))
@@ -109,7 +110,8 @@ data ChatStatus
 data Review = Review
   { rvDoc :: !Int
   , rvPath :: !FilePath
-  , rvBase :: ![Text]
+  , rvBase :: !Buffer
+  -- ^ The text the changes are proposed against.
   , rvHunks :: ![Hunk]
   -- ^ Base to buffer, for the buffer's version 'rvVersion'.
   , rvVersion :: !Int

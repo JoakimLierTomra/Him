@@ -18,7 +18,12 @@ import Him.EditorM
 import Him.Actions.Jump (jumping)
 import Him.Document (DocKind (..), Document (..), changeDocument, clampSelection, displayName, isReadOnly, newDocument, unsaved)
 import Him.Mode (Mode (..))
-import Him.Options (Options (..))
+import Him.Options (OptionSpec (..), Options (..), defaultOptions, optionSpecs, setOption)
+import Him.Json (Value (..))
+import Him.Toml (parseToml, quoteString)
+import Data.List (find, findIndex)
+import Data.Maybe (fromMaybe)
+import Control.Monad (when)
 import Him.Editor
 import Him.Ex (ExArgs (..), ExCommand (..))
 import Him.Actions.Git (markGitReload)
@@ -82,9 +87,64 @@ exCommands =
       [] -> request (ChangeTheme Nothing)
       [name] -> request (ChangeTheme (Just name))
       _ -> failWith "usage: :theme [name]"
+  , ExCommand ["set-option", "set"] "Change a setting for this session (e.g. :set rulers [80, 120]); without a value, show it" SettingArgs $ \case
+      [] -> failWith "usage: :set <setting> [value]"
+      (key : rest) -> case (T.breakOn "=" key, rest) of
+        ((k, v), []) | not (T.null v) -> setSetting k (T.drop 1 v)
+        (_, []) -> showSetting key
+        _ -> setSetting key (T.unwords rest)
+  , ExCommand ["toggle-option", "toggle"] "Switch a setting to its next value for this session (e.g. :toggle cursorline)" SettingArgs $ \case
+      [key] -> toggleSetting key
+      _ -> failWith "usage: :toggle <setting>"
   , ExCommand ["buffer-next", "bn", "bnext"] "Go to the next buffer" NoArgs $ \_ -> modify' (switchBuffer 1)
   , ExCommand ["buffer-previous", "bp", "bprev"] "Go to the previous buffer" NoArgs $ \_ -> modify' (switchBuffer (-1))
   ]
+
+-- | A setting by its key, with or without @editor.@ in front.
+settingKey :: T.Text -> T.Text
+settingKey key = fromMaybe key (T.stripPrefix "editor." key)
+
+showSetting :: T.Text -> EditorM ()
+showSetting key = case find ((== settingKey key) . osKey) optionSpecs of
+  Nothing -> either failWith (const (pure ())) (setOption (settingKey key) JNull defaultOptions)
+  Just spec -> gets edOptions >>= \o -> info (osKey spec <> " = " <> osShow spec o)
+
+-- | Set a setting from its value as in the config file (@true@, @4@,
+-- @[80, 120]@, @"relative"@); a bare word is a string.
+setSetting :: T.Text -> T.Text -> EditorM ()
+setSetting key raw = do
+  o <- gets edOptions
+  case setOption k (settingValue raw) o of
+    Left e -> failWith e
+    Right o' -> do
+      modify' (\e -> e {edOptions = o'})
+      showSetting k
+      when (k == "escape-timeout") (info "escape-timeout is read at startup: it changes at the next start")
+  where
+    k = settingKey key
+
+settingValue :: T.Text -> Value
+settingValue raw = case parseToml ("v = " <> T.strip raw) of
+  Right (JObject [("v", v)]) -> v
+  _ -> JString (T.strip raw)
+
+-- | A flag switches; a choice goes to its next value.
+toggleSetting :: T.Text -> EditorM ()
+toggleSetting key = case find ((== settingKey key) . osKey) optionSpecs of
+  Nothing -> showSetting key
+  Just spec
+    | null (osValues spec) -> failWith (osKey spec <> " is not a flag or a choice; use :set " <> osKey spec <> " <value>")
+    | otherwise -> do
+        o <- gets edOptions
+        let values = osValues spec
+            current = findIndex (\v -> either (const False) ((== osShow spec o) . osShow spec) (osSet spec v o)) values
+            next = values !! maybe 0 (\i -> (i + 1) `mod` length values) current
+        setSetting (osKey spec) (renderValue next)
+  where
+    renderValue = \case
+      JBool b -> if b then "true" else "false"
+      JString t -> quoteString t
+      v -> T.pack (show v)
 
 -- | Read a document's file again: 'Left' with why not.
 reloadDocument :: Bool -> Document -> EditorM (Either T.Text (Maybe Document))

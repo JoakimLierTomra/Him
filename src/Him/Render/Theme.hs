@@ -73,6 +73,12 @@ data Theme = Theme
   -- ^ Inline code in the chat's prose: @markup.raw@.
   , themeChatInput :: Style
   -- ^ The chat's input box: @ui.popup@.
+  , themeCursorLine :: Bool -> Style
+  -- ^ A line with the primary cursor (the flag), or another cursor
+  -- (@ui.cursorline.primary@, @ui.cursorline.secondary@); else the popups'
+  -- background.
+  , themeRuler :: Style
+  -- ^ @ui.virtual.ruler@, else the popups' background.
   }
 
 -- | The style for a scope, by its longest known prefix:
@@ -136,6 +142,10 @@ fromScopes name scopes =
     , themeCodeBlock = text `patchStyle` maybe (background popup) background (exact "ui.cursorline.primary")
     , themeInlineCode = foreground (get "markup.raw")
     , themeChatInput = popup
+    , themeCursorLine = \isPrimary ->
+        let primaryLine = fromMaybe (background popup) (lookupScope scopes "ui.cursorline.primary")
+         in if isPrimary then primaryLine else fromMaybe primaryLine (lookupScope scopes "ui.cursorline.secondary")
+    , themeRuler = fromMaybe (background popup) (exact "ui.virtual.ruler")
     }
   where
     get = fromMaybe defaultStyle . lookupScope scopes

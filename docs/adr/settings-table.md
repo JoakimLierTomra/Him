@@ -6,13 +6,22 @@ Every setting is an `OptionSpec` in `Him.Options.optionSpecs`, holding:
 - a setter that checks the value's type and range;
 - a printer for the default.
 
-Three things use that one table: checking the config file (`setOption`; an unknown key
-lists the known keys of its table), applying it (`userOptions`), and the
-`--dump-default-config` section. They cannot drift apart. The values live in
+Four things use that one table, so they cannot drift apart:
+- checking the config file (`setOption`; an unknown key lists the known keys of its
+  table);
+- applying it (`userOptions`);
+- the `--dump-default-config` section;
+- `:set` / `:toggle`. These change `edOptions` for the session.
+  - Values are read as TOML, so they are written as in the file; a bare word is a string.
+  - `:toggle` steps through a spec's `osValues`: a flag's, or a choice's.
+  - `osValues` are also what the `:` line completes after the key.
+  - Everything reads the options live. The text area's row cache includes the tab
+    width, the cursor line and the rulers, so a change redraws. The values live in
 `edOptions :: Options` on the editor (which replaced `edScrolloff` and `edShowHidden`),
 so actions and render components read them like any state. The settings are:
 - `[editor]`: `scrolloff`, `show-hidden-files`, `tab-width`, `expand-tab`,
-  `line-number` (absolute / relative / off), `clipboard-provider`
+  `line-number` (absolute / relative / off), `cursorline` (`ui.cursorline.primary`
+  / `.secondary`), `rulers` (columns from 1, `ui.virtual.ruler`), `clipboard-provider`
   ([ADR registers-and-clipboard](registers-and-clipboard.md)), `escape-timeout` (read at
   startup only);
 - `[editor.cursor-shape]`: normal, insert, select, command;

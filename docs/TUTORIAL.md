@@ -487,7 +487,7 @@ prefixes. Select mode is "normal mode plus a few overrides":
 
 ```haskell
 normalBindings = [("h", "move_char_left"), ("w", "move_next_word_start"), ("g g", "goto_file_start"), ...]
-selectBindings = [("esc", "normal_mode"), ("v", "normal_mode"), ("o", "flip_selections")]
+selectBindings = [("esc", "normal_mode"), ("v", "normal_mode")]
 keymaps = Map.fromList [(Normal, normal), (Select, unionKeymap select normal), ...]
 ```
 

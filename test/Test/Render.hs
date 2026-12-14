@@ -26,6 +26,9 @@ import Him.Selection
 import Him.Terminal.Ansi (Color (..), Style (..), Underline (..), defaultStyle, packStyle, patchStyle, sgr, unpackStyle)
 import Him.TextWidth (isWide)
 import Him.Render (render)
+import Him.Ex (runExLine)
+import Him.Actions.File qualified as File
+import Him.Actions.CommandLine (liveCompletions)
 import Him.Render.Frame (Cell (..), Frame (..), ScrollInfo (..), continuation)
 import Him.Render.Theme (Theme (..), defaultTheme, scopeStyle)
 import Data.IntMap.Strict qualified as IntMap
@@ -39,7 +42,37 @@ import Test.Util
 
 renderTests :: [Test]
 renderTests =
-  [ test "the picker previews an open buffer at the item's line" $
+  [ test ":set and :toggle change settings for the session; a bad value changes nothing" $
+      let ed = newEditor (24, 80) (newDocument Nothing (buf "x"))
+          ex line = runNoIO (runExLine File.exCommands line)
+          set = ex "set rulers [80, 120]" . ex "set cursorline=true" . ex "set editor.tab-width 2" . ex "set line-number relative" $ ed
+          bad = ex "set tab-width zero" set
+          toggled = ex "toggle line-number" . ex "toggle cursorline" $ set
+          look e = (optRulers (edOptions e), optCursorLine (edOptions e), optTabWidth (edOptions e), optLineNumbers (edOptions e))
+       in assertEqual
+            [([80, 120], True, 2, LineNumbersRelative), ([80, 120], True, 2, LineNumbersRelative), ([80, 120], False, 2, LineNumbersOff)]
+            [look set, look bad, look toggled]
+  , test ":set completes setting names, then a choice's values" $
+      let ed = (newEditor (24, 80) (newDocument Nothing (buf "x"))) {edMode = CmdLine}
+          shown line = maybe [] ccCandidates (edCompletions (runNoIO (liveCompletions File.exCommands) ed {edCmdLine = line, edCmdCursor = T.length line}))
+       in assertEqual [["cursorline", "cursor-shape.normal", "cursor-shape.insert", "cursor-shape.select", "cursor-shape.command"], ["absolute", "relative", "off"]] [shown "set curs", shown "set line-number "]
+  , test "the cursor line is highlighted to the edge, and rulers down every row" $
+      let doc = (newDocument Nothing (buf "ab\ncd")) {docSelection = single (Range (Pos 1 1) (Pos 1 1) Nothing)}
+          opts = defaultOptions {optCursorLine = True, optRulers = [4, 6]}
+          f = render defaultTheme Nothing (newEditor (6, 20) doc) {edOptions = opts}
+          rowCells r = maybe [] toList (lookupRow f r)
+          text = themeText defaultTheme
+          lineStyle = packStyle (text `patchStyle` themeCursorLine defaultTheme True)
+          rulerStyle = packStyle (text `patchStyle` themeRuler defaultTheme)
+          -- The text area starts after the gutter: where "ab" is.
+          start = length (takeWhile (/= 'a') [c | Cell c _ <- rowCells 0])
+          stylesFrom r = [st | Cell _ st <- drop start (rowCells r)]
+       in assertEqual
+            ([3, 5], True)
+            ( [i | (i, st) <- zip [0 :: Int ..] (stylesFrom 0), st == rulerStyle]
+            , all (== lineStyle) (take 3 (drop 2 (stylesFrom 1)))
+            )
+  , test "the picker previews an open buffer at the item's line" $
       let ed0 = newEditor (24, 100) (newDocument (Just "a.txt") (buf (T.intercalate "\n" [T.pack ("line " <> show n) | n <- [1 .. 50 :: Int]])))
           ed = ed0 {edPicker = Just (newPicker "t" [pickerItem "a.txt:30" (PickPosition "a.txt" 29 0 Nothing) ""]), edMode = Picking}
           f = render defaultTheme Nothing ed

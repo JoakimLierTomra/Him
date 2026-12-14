@@ -18,7 +18,9 @@ import Him.Document
 import Him.Editor
 import Him.Event (Event (..))
 import Him.File (loadDocument)
-import System.Directory (findExecutable, createDirectoryIfMissing, getTemporaryDirectory)
+import System.Directory (Permissions (..), createDirectoryIfMissing, emptyPermissions, findExecutable, getTemporaryDirectory, setOwnerExecutable, setPermissions)
+import Him.Lsp.Config (ServerConfig (..), server)
+import Him.Lsp.Server (resolveServer)
 import Him.Picker
 import Him.Lsp.Protocol
 import Him.Lsp.State (Attachment (..), Completion (..), DocLsp (..), ServerInfo (..), ShownDiagnostic (..), Sync (..), followChanges, shownDiagnostics)
@@ -191,7 +193,34 @@ completionMenuTests = do
 
 -- | The LSP client against clangd, when it is installed.
 lspTests :: IO [Test]
-lspTests = do
+lspTests = (<>) <$> resolveTests <*> clangdTests
+
+-- | Picking the installed server among a language's candidates.
+resolveTests :: IO [Test]
+resolveTests = do
+  dir <- getTemporaryDirectory
+  let qt = dir <> "/him-test-resolve/Qt"
+      fakeServer version = do
+        createDirectoryIfMissing True (qt <> "/" <> version <> "/gcc_64/bin")
+        writeFile (qt <> "/" <> version <> "/gcc_64/bin/qmlls") "#!/bin/sh\n"
+        setPermissions (qt <> "/" <> version <> "/gcc_64/bin/qmlls") (setOwnerExecutable True emptyPermissions {readable = True, writable = True})
+  mapM_ fakeServer ["6.9.1", "6.12.0"]
+  createDirectoryIfMissing True (qt <> "/Tools")
+  let candidates cs = (server "him-no-such-server" ["--a"] [] "x") {scFallbacks = cs}
+  missing <- resolveServer (candidates [("him-no-such-server-either", [])])
+  onPath <- resolveServer (candidates [("sh", ["-s"]), ("him-no-such-server-either", [])])
+  versioned <- resolveServer (candidates [(qt <> "/*/gcc_64/bin/qmlls", [])])
+  pure
+    [ test "no candidate installed: the ones tried" $
+        assertEqual (Left ["him-no-such-server", "him-no-such-server-either"]) (scCommand <$> missing)
+    , test "the first installed candidate, with its arguments" $
+        assertEqual (Right ["-s"]) (scArgs <$> onPath)
+    , test "a * directory: the highest version first" $
+        assertEqual (Right (qt <> "/6.12.0/gcc_64/bin/qmlls")) (scCommand <$> versioned)
+    ]
+
+clangdTests :: IO [Test]
+clangdTests = do
   clangd <- findExecutable "clangd"
   case clangd of
     Nothing -> pure [test "clangd not found: skipped" (Right ())]

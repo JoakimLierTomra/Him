@@ -187,6 +187,7 @@ normalBindings =
        , ("g e", "goto_last_line")
        , ("g h", "goto_line_start")
        , ("g l", "goto_line_end")
+       , ("g o", "flip_selections")
        , ("space f", "file_picker")
        , ("space b", "buffer_picker")
        , ("space /", "global_search")
@@ -229,7 +230,6 @@ selectBindings :: [(Text, Text)]
 selectBindings =
   [ ("esc", "normal_mode")
   , ("v", "normal_mode")
-  , ("o", "flip_selections")
   ]
 
 insertBindings :: [(Text, Text)]
@@ -243,6 +243,22 @@ insertBindings =
        , ("C-r", "insert_register")
        ]
 
+-- | Moving and deleting on a one-line input: the command line and a
+-- picker's query (readline's keys, without Alt).
+inputBindings :: [(Text, Text)]
+inputBindings =
+  [ ("left", "input_char_left")
+  , ("right", "input_char_right")
+  , ("C-left", "input_word_left")
+  , ("C-right", "input_word_right")
+  , ("home", "input_line_start")
+  , ("end", "input_line_end")
+  , ("C-a", "input_line_start")
+  , ("C-e", "input_line_end")
+  , ("C-w", "input_delete_word_backward")
+  , ("C-k", "input_delete_to_end")
+  ]
+
 commandBindings :: [(Text, Text)]
 commandBindings =
   [ ("esc", "cmdline_cancel")
@@ -250,7 +266,12 @@ commandBindings =
   , ("tab", "cmdline_complete")
   , ("S-tab", "cmdline_complete_previous")
   , ("backspace", "cmdline_backspace")
+  , ("up", "cmdline_history_previous")
+  , ("down", "cmdline_history_next")
+  , ("del", "input_delete_char_forward")
+  , ("C-u", "input_delete_to_start")
   ]
+    <> inputBindings
 
 -- | Normal mode in a directory listing is normal mode with these.
 directoryBindings :: [(Text, Text)]
@@ -287,6 +308,7 @@ pickerBindings =
   , ("pagedown", "picker_preview_down")
   , ("pageup", "picker_preview_up")
   ]
+    <> inputBindings
 
 -- | The default bindings, of the core and every plugin. Select mode also
 -- gets normal mode's bindings (see 'Him.Config.inheritsFrom').

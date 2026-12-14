@@ -24,7 +24,10 @@ import Him.Config (Config (..))
 import Him.Actions.Search (refreshSearchPreview)
 import Him.File (decodeDocument, encodeDocument, loadDocument, loadDocumentChunked, saveDocument)
 import Data.Text.Encoding qualified as TE
-import System.Directory (canonicalizePath, createDirectoryIfMissing, createDirectoryLink, doesPathExist, getTemporaryDirectory, removeDirectoryRecursive, removeFile)
+import Control.Exception (IOException, try)
+import Data.Bits ((.&.))
+import System.Posix.Files (createLink, createSymbolicLink, fileMode, getFileStatus, getSymbolicLinkStatus, isSymbolicLink, setFileMode)
+import System.Directory (listDirectory, canonicalizePath, createDirectoryIfMissing, createDirectoryLink, doesPathExist, getTemporaryDirectory, removeDirectoryRecursive, removeFile)
 import Him.FileTree (WalkOptions (..), defaultWalk, listFiles)
 import Him.Options
 import Him.Picker
@@ -38,6 +41,7 @@ import Him.Json (Value (..))
 import Him.Lsp.Protocol (Diagnostic (..), Severity (..))
 import Him.Lsp.State (LspState (..))
 import Him.Mode (Mode (..))
+import Him.PromptHistory (HistoryKind (..))
 import Him.Position (Pos (..))
 import Him.Selection
 import Him.View (View (..))
@@ -98,8 +102,11 @@ integrationTests = do
   let withDiagnostics = (start "x") {edLsp = (edLsp (start "x")) {lsDiagnostics = Map.fromList [("/w/b.hs", [Diagnostic (4, 2) (4, 3) SevError "boom\nmore" "" JNull]), ("/w/a.hs", [Diagnostic (0, 0) (0, 1) SevWarning "careful" "" JNull])]}}
   workspaceDiags <- typeKeys "space d D" withDiagnostics
   diagnosticsMenu <- typeKeys "space d" (start "x")
-  flipped <- selectionAfter "one\ntwo\nthree" "v j l o"
-  flippedUp <- selectionAfter "one\ntwo\nthree" "j v j o k"
+  flipped <- selectionAfter "one\ntwo\nthree" "v j l g o"
+  flippedUp <- selectionAfter "one\ntwo\nthree" "j v j g o k"
+  flippedNormal <- selectionAfter "one two" "w g o"
+  openInSelect <- textAfter "one\ntwo" "v l o x esc"
+  openAboveInSelect <- textAfter "one\ntwo" "j v l O x esc"
   change <- textAfter "foo bar" "e c b a z esc"
   gotoEnd <- textAfter "one\ntwo\nthree" "g e x d"
   gotoTop <- textAfter "one\ntwo" "j g g x d"
@@ -185,6 +192,20 @@ integrationTests = do
   cycleWrap <- typeKeys ": w r i tab tab tab tab tab tab" (start "abc")
   cycleTyped <- typeKeys ": w r i tab tab tab a" (start "abc")
   cycleAtPrefix <- typeKeys ": w r i t e tab" (start "abc")
+  clLiveArgs <- typeKeys ": o space s r" (start "abc")
+  clCursorEdit <- typeKeys ": a b c left left x" (start "abc")
+  clCursorHome <- typeKeys ": a b c home x end y" (start "abc")
+  clWordDelete <- typeKeys ": o n e space t w o C-w" (start "abc")
+  clWordMoves <- typeKeys ": o n e space t w o C-left C-left C-right x" (start "abc")
+  clMidDelete <- typeKeys ": a b c d left left C-k" (start "abc")
+  let clWithHistory = (start "abc") {edHistories = Map.fromList [(CommandHistory, ["write", "theme nord", "wq"])]}
+  clHistUp <- typeKeys ": up" clWithHistory
+  clHistPrefix <- typeKeys ": w up up" clWithHistory
+  clHistBack <- typeKeys ": w up up down down" clWithHistory
+  clHistEnd <- typeKeys ": w up up up" clWithHistory
+  clSearchRecalled <- typeKeys "/ o n e ret / t w o ret / up" (start "one\ntwo")
+  clSearchPrefix <- typeKeys "/ o n e ret / t w o ret / o up" (start "one\ntwo")
+  clPaletteQuery <- typeKeys "space ? a b c left left x" (start "abc")
   themeLine <- typeKeys ": t h e m e space n o r d" (start "abc")
   themeEsc <- typeKeys ": t h e m e space n o r d esc" (start "abc")
   themeBare <- typeKeys ": t h e m e space" (start "abc")
@@ -241,8 +262,10 @@ integrationTests = do
           (Just [(PickPosition "/w/a.hs" 0 0 Nothing, "careful"), (PickPosition "/w/b.hs" 4 2 Nothing, "boom")])
           (fmap (\p -> [(piTarget i, piDetail i) | i <- toList (pkItems p)]) (edPicker workspaceDiags))
     , test "space d is the diagnostics menu" (assertEqual (Just "diagnostics") (infoTitle <$> edInfo diagnosticsMenu))
-    , test "o in select mode puts the cursor at the selection's other end" (assertEqual (Pos 1 1, Pos 0 0) flipped)
-    , test "after o, select mode extends from the other end" (assertEqual (Pos 2 0, Pos 0 0) flippedUp)
+    , test "g o in select mode puts the cursor at the selection's other end" (assertEqual (Pos 1 1, Pos 0 0) flipped)
+    , test "after g o, select mode extends from the other end" (assertEqual (Pos 2 0, Pos 0 0) flippedUp)
+    , test "g o in normal mode flips the selection" (assertEqual (Pos 0 3, Pos 0 0) flippedNormal)
+    , test "o / O in select mode open a line below / above, as in Helix" (assertEqual ("one\nx\ntwo", "one\nx\ntwo") (openInSelect, openAboveInSelect))
     , test "e c replaces a word" (assertEqual "baz bar" change)
     , test "g e goes to the last line" (assertEqual "one\ntwo" gotoEnd)
     , test "g g goes to the first line" (assertEqual "two" gotoTop)
@@ -334,7 +357,21 @@ integrationTests = do
     , test "tab cycles to the next candidate" (assertEqual "write-quit " (edCmdLine cycleTwice))
     , test "S-tab cycles backwards" (assertEqual "write-quit-all " (edCmdLine cycleBack))
     , test "cycling wraps around" (assertEqual "write " (edCmdLine cycleWrap))
-    , test "typing ends the cycle" (assertEqual ("write-quit a", Nothing) (edCmdLine cycleTyped, edCompletions cycleTyped))
+    , test "typing ends the cycle" (assertEqual ("write-quit a", Nothing) (edCmdLine cycleTyped, ccSelected =<< edCompletions cycleTyped))
+    , test "arguments are listed as they are typed" $
+        assertEqual (True, Just "complete") (maybe False (elem "src/" . ccShown) (edCompletions clLiveArgs), infoTitle <$> edInfo clLiveArgs)
+    , test "left / right move the cursor; typing inserts there" (assertEqual ("axbc", 2) (edCmdLine clCursorEdit, edCmdCursor clCursorEdit))
+    , test "home / end go to the line's ends" (assertEqual "xabcy" (edCmdLine clCursorHome))
+    , test "C-w deletes the word before the cursor" (assertEqual "one " (edCmdLine clWordDelete))
+    , test "C-left / C-right move by words" (assertEqual "onex two" (edCmdLine clWordMoves))
+    , test "C-k deletes to the end" (assertEqual "ab" (edCmdLine clMidDelete))
+    , test "up recalls the newest command" (assertEqual "write" (edCmdLine clHistUp))
+    , test "up recalls only commands starting with what was typed" (assertEqual "wq" (edCmdLine clHistPrefix))
+    , test "down past the newest gives back what was typed" (assertEqual "w" (edCmdLine clHistBack))
+    , test "up past the oldest match stays there" (assertEqual "wq" (edCmdLine clHistEnd))
+    , test "searches are kept, newest first" (assertEqual ("two", Just ["two", "one"]) (edCmdLine clSearchRecalled, Map.lookup SearchHistory (edHistories clSearchRecalled)))
+    , test "search history is filtered by what is typed" (assertEqual "one" (edCmdLine clSearchPrefix))
+    , test "the picker's query edits at its cursor" (assertEqual (Just ("axbc", 2)) ((\p -> (pkQuery p, pkCursor p)) <$> edPicker clPaletteQuery))
     , test "tab at the common prefix goes straight to the first candidate" $
         assertEqual ("write ", Just 0) (edCmdLine cycleAtPrefix, ccSelected =<< edCompletions cycleAtPrefix)
     , test "the info box highlights the candidate on the line" (assertEqual (Just (Just 1)) (infoSelected <$> edInfo cycleTwice))
@@ -686,8 +723,28 @@ loadingTests = do
   BS.writeFile path bytes
   loadedChunked <- loadDocumentChunked path
   removeFile path
+  -- Saving replaces a file through a renamed copy, keeping its mode, its
+  -- symbolic links, and hard links (written in place).
+  let saveDir = dir <> "/him-test-save"
+      saved name = saveDocument (saveDir <> "/" <> name) (decodeDocument Nothing "new\n")
+  _ <- try @IOException (removeDirectoryRecursive saveDir)
+  createDirectoryIfMissing True saveDir
+  mapM_ (\name -> writeFile (saveDir <> "/" <> name) "old\n") ["script", "target", "linked"]
+  setFileMode (saveDir <> "/script") 0o750
+  createSymbolicLink "target" (saveDir <> "/link")
+  createLink (saveDir <> "/linked") (saveDir <> "/other-name")
+  _ <- mapM saved ["script", "link", "linked"]
+  saveModes <- (.&. 0o777) . fileMode <$> getFileStatus (saveDir <> "/script")
+  saveLink <- isSymbolicLink <$> getSymbolicLinkStatus (saveDir <> "/link")
+  saveContents <- mapM (BS.readFile . ((saveDir <> "/") <>)) ["script", "target", "other-name"]
+  saveListing <- listDirectory saveDir
+  removeDirectoryRecursive saveDir
   pure
-    [ test "large file loads like an in-memory decode" (assertEqual (Right expected) (summary <$> loaded))
+    [ test "saving keeps the file's mode" (assertEqual 0o750 saveModes)
+    , test "saving through a symbolic link keeps the link and writes its target" (assertEqual True saveLink)
+    , test "saving writes through hard links, symbolic links and copies alike" (assertEqual (replicate 3 "new\n") saveContents)
+    , test "saving leaves no temporary files" (assertEqual 5 (length saveListing))
+    , test "large file loads like an in-memory decode" (assertEqual (Right expected) (summary <$> loaded))
     , test "saving a loaded file writes the same bytes" (assertEqual (Just bytes) ((\(a, _, _) -> a) <$> savedBytes))
     , test "saving after an edit matches encodeDocument" (assertEqual True (maybe False (\(_, b, c) -> b == c) savedBytes))
     , test "invalid UTF-8 loads like a lenient decode" $

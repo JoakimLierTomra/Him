@@ -15,6 +15,7 @@ import Him.Render.Theme
 import Data.IntMap.Strict qualified as IntMap
 import Him.Syntax.Span (LineSpan (..))
 import Him.Terminal.Ansi (Style (..), packStyle, patchStyle)
+import Him.LineEdit (scrollFor)
 
 -- | Where the box goes inside the area: most of it, centred.
 box :: Rect -> Rect
@@ -32,12 +33,8 @@ drawPicker theme ed area f = case edPicker ed of
   where
     draw p =
       let Rect top left h w = box area
-          opts = edOptions ed
-          preview = if optPreview opts && w >= optPreviewMinWidth opts then selectedItem p >>= previewFor ed . piTarget else Nothing
-          -- With a preview, the list takes the left part of the box.
-          inner = case preview of
-            Just _ -> (w - 3) * 2 `div` 5
-            Nothing -> w - 2
+          preview = shownPreview ed w p
+          inner = listWidth preview w
           listRows = h - 3
           sel = pkSelected p
           -- Scroll the list so the selected item is visible.
@@ -45,10 +42,11 @@ drawPicker theme ed area f = case edPicker ed of
           visible = [(i, item) | i <- [first .. first + listRows - 1], Just item <- [matchAt p i]]
           -- A search shows the matching lines it found; other pickers,
           -- matches out of all items.
-          count = T.pack (if pkSource p == GrepQuery then show (pkMatchCount p) else show (pkMatchCount p) <> "/" <> show (length (pkItems p))) <> (if pkLoading p || pkStale p then "…" else "") <> (if markCount p > 0 then " · " <> T.pack (show (markCount p)) <> " marked" else "")
+          count = countLabel p
           titled = T.take inner (" " <> pkTitle p <> " ")
           fit t = T.take inner t <> T.replicate (inner - T.length t) " "
-          queryLine = fit (T.take (inner - T.length count - 1) ("> " <> pkQuery p) `padTo` (inner - T.length count) <> count)
+          queryW = inner - T.length count - 1
+          queryLine = fit (T.take queryW (T.drop (scrollFor queryW (queryCursor p)) ("> " <> pkQuery p)) `padTo` (inner - T.length count) <> count)
           padTo t n = t <> T.replicate (n - T.length t) " "
           -- Labels are padded to a common width so details line up.
           labelW = min (inner `div` 2) (pkLabelWidth p)
@@ -115,9 +113,33 @@ drawPicker theme ed area f = case edPicker ed of
                   styleOf l = if l == line then themePopupSelected theme else themePopup theme
                in foldl' (\acc (r, l, text) -> putCells r col (rowCells l text) acc) titled shown
 
--- | The terminal cursor sits at the end of the query.
+-- | The terminal cursor sits at the query's cursor.
 pickerCursor :: Editor -> Rect -> Maybe (Int, Int)
 pickerCursor ed area = do
   p <- edPicker ed
   let Rect top left _ w = box area
-  pure (top + 1, left + 1 + min (w - 3) (2 + T.length (pkQuery p)))
+      queryW = listWidth (shownPreview ed w p) w - T.length (countLabel p) - 1
+      col = queryCursor p - scrollFor queryW (queryCursor p)
+  pure (top + 1, left + 1 + max 0 (min (queryW - 1) col))
+
+-- | The cursor's column on the query line (after @"> "@).
+queryCursor :: Picker -> Int
+queryCursor p = 2 + max 0 (min (T.length (pkQuery p)) (pkCursor p))
+
+-- | The selected item's preview, when the box is wide enough to show it.
+shownPreview :: Editor -> Int -> Picker -> Maybe (T.Text, Either T.Text (Buffer.Buffer, Int, IntMap.IntMap [LineSpan]))
+shownPreview ed w p =
+  let opts = edOptions ed
+   in if optPreview opts && w >= optPreviewMinWidth opts then selectedItem p >>= previewFor ed . piTarget else Nothing
+
+-- | The list's inner width in a box @w@ wide; with a preview, the list
+-- takes the left part.
+listWidth :: Maybe a -> Int -> Int
+listWidth preview w = case preview of
+  Just _ -> (w - 3) * 2 `div` 5
+  Nothing -> w - 2
+
+-- | The number of matches (of all items), whether more are coming, and
+-- how many are marked.
+countLabel :: Picker -> T.Text
+countLabel p = T.pack (if pkSource p == GrepQuery then show (pkMatchCount p) else show (pkMatchCount p) <> "/" <> show (length (pkItems p))) <> (if pkLoading p || pkStale p then "…" else "") <> (if markCount p > 0 then " · " <> T.pack (show (markCount p)) <> " marked" else "")

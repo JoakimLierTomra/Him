@@ -8,6 +8,31 @@ and this project adheres to the
 
 ## Unreleased
 
+- `:set <setting> <value>` changes a setting for this session (`:set rulers [80, 120]`, `:set cursorline=true`, `:set line-number relative`); without a value it shows the setting. `:toggle <setting>` switches a flag or steps through a choice. The `:` line completes setting names and their values.
+- `cursorline = true` highlights the lines with a cursor (`ui.cursorline.primary` / `.secondary`), and `rulers = [80, 120]` marks columns (`ui.virtual.ruler`), as in Helix.
+- **More languages:** about 110, taken from Helix's list.
+  - Build and config files are included: CMake, Meson, Bazel/Starlark, Just, MSBuild, Dockerfile, compose, `.env`, git files and requirements.
+  - Also QML.
+  - File names can be globs (`Dockerfile.*`).
+  - `him --grammar` builds their grammars.
+- **Language servers for about 75 languages, with no config.**
+  - Each has fallback candidates (e.g. pyright, basedpyright, pylsp); the first installed is used.
+  - qmlls is also found in Qt's install directories (`~/Qt/*/…`, `/opt/Qt/*/…`, `/usr/lib/qt6/bin`).
+  - With no root marker, the git root, else the file's directory, is the project.
+  - A language with none installed is said once.
+- **Safer `:w`:** saving writes a temporary file, syncs it and renames it over the file, so a crash or a full disk cannot leave a half-written file.
+  - The mode is kept, and symlinks are followed.
+  - Files with other hard links, or owned by someone else, are written in place as before.
+- **Picker previews:**
+  - Moving quickly no longer leaves preview loads running; a new one cancels the last.
+  - The preview cache keeps the 32 most recently shown files.
+- **Speed:**
+  - Undo and dirty checks on large files compare only the changed storage blocks.
+  - Tree-sitter highlighting reads only the visible rows.
+  - Proposed-change reviews are re-diffed only when their buffer changed, and only around the edit.
+- Prompts and picker queries edit at a cursor: `left` / `right`, `C-left` / `C-right` (words), `home` / `end` or `C-a` / `C-e`, `C-w` (the word before), `C-k` (to the end); on the command line also `del` and `C-u` (to the start). A long line scrolls ([ADR prompt-input](docs/adr/prompt-input.md)).
+- `up` / `down` on the `:` line and in searches recall earlier ones that start with what is typed, as in Vim; the histories are kept between runs (`<state dir>/history/`).
+- The `:` line lists the candidates for the word being typed (command names, paths, themes, names) as it is typed; `tab` completes and cycles as before.
 - Fuzzy matching favours word starts (after `/ - _ .`, a space, in camelCase): a run of matched letters inside a word costs more than a few skipped letters, so `lsp` ranks `Lsp.hs` above `last-picker.md` and `lp` ranks `last-picker` above `help`. LSP completion ranks the same way.
 - Picker queries work as in Helix: space-separated words that all match, in any order (`src him magit .hs`); `'exact`, `^prefix`, `suffix$`, `!` to exclude; `%column words` filters one column (`%p` the path, `%d` the detail, `%desc` in the command list). In `space /`, `pattern %p words` searches only matching paths ([ADR picker-query](docs/adr/picker-query.md)).
 - `C-d` / `C-u` (also `pagedown` / `pageup`) in a picker scroll the preview by half a page (`picker_preview_down`, `picker_preview_up`), as far as the file's end; another item, or a new query, shows the preview from its start again.
@@ -27,7 +52,7 @@ and this project adheres to the
 - Contrib plugins `magit` (`space g g`: a magit-like status buffer to stage, unstage and commit files, hunks and selected lines) and `tetris` (`:tetris`).
 - `X` selects the whole lines a selection touches. `x` in select mode does too, instead of keeping the old anchor.
 - `y` in select mode goes back to normal mode.
-- `o` in select mode puts the cursor at the other end of the selection, to extend it from there (`flip_selections`).
+- `g o` puts the cursor at the other end of the selection, to extend it from there (`flip_selections`, Vim's `o` in visual mode), in normal and select mode. `o` / `O` in select mode open a line below / above, as in Helix.
 - `command_mode_with <text>` opens the `:` line with text typed.
 - Keys that need AltGr or dead keys on European layouts moved: next / previous are in their menus (`space g n` / `p` for git changes, `space c n` / `p` for proposed changes, `space c N` a new chat), and `] g`, `[ g`, `] d`, `[ d`, `] c`, `[ c` are gone. Directory views moved to `space -` (the file's) and `space .` (the working directory).
 - A `space d` diagnostics menu: `d` this file's, `D` the workspace's (new), `n` / `p` next / previous, `f` / `l` first / last.

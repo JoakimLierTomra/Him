@@ -39,6 +39,7 @@ import Him.Actions.File qualified as File
 import Him.Actions.Register qualified as Register
 import Him.Actions.Motion qualified as Motion
 import Him.Actions.Picker qualified as Picker
+import Him.Actions.CommandLine (liveCompletions)
 import Him.Actions.Jump qualified as Jump
 import Him.Actions.Syntax qualified as Syntax
 import Him.Info (refreshInfo)
@@ -201,6 +202,7 @@ afterKey config = do
   runEffects config
   commitOutsideInsert
   housekeeping config
+  liveCompletions (cfgExCommands config)
   modify' (refreshInfo config)
 
 -- | Keep the current document's background state current (highlighting,
@@ -313,6 +315,7 @@ runEffects config = go (8 :: Int)
       TimerStart _ _ -> pure ()
       TimerStop _ -> pure ()
       TimerStopAll _ -> pure ()
+      SaveHistory _ _ -> pure ()
       ChatAnswer {} -> pure ()
       PluginCommand (Just _) -> pure ()
       ClipboardSet c vs -> Register.clipboardSet (cfgClipboardProviders config) c vs

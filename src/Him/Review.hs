@@ -17,6 +17,7 @@ module Him.Review
 import Data.List (find)
 import Data.Text (Text)
 import Data.Text qualified as T
+import Him.Buffer qualified as Buffer
 import Him.Chat (Review (..))
 import Him.Diff (Hunk (..), applyHunks, diffLines, mapLine)
 
@@ -83,14 +84,14 @@ displayRows :: Maybe Review -> Int -> Int -> Int -> [DisplayRow]
 displayRows review lineCount top height = take height (go top)
   where
     hunks = maybe [] rvHunks review
-    base = maybe [] rvBase review
+    base = maybe Buffer.empty rvBase review
     total = length hunks
     go l
       | l > lineCount = repeat EmptyRow
       | otherwise = before l <> (if l < lineCount then LineRow l : go (l + 1) else repeat EmptyRow)
     before l =
       concat
-        [ HeaderRow (i + 1) total h : [RemovedRow t | t <- take (hOldCount h) (drop (hOldStart h) base)]
+        [ HeaderRow (i + 1) total h : [RemovedRow (Buffer.lineAt k base) | k <- [hOldStart h .. hOldStart h + hOldCount h - 1]]
         | (i, h) <- zip [0 ..] hunks
         , hNewStart h == l
         ]

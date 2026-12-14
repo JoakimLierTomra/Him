@@ -46,6 +46,11 @@ syntaxTests =
         , langName <$> detectLanguage languages "run" "#!/bin/bash -e"
         , langName <$> detectLanguage languages "notes.xyz" "hello"
         ]
+  , test "languages by file-name pattern, build files and QML" $
+      assertEqual (map Just ["dockerfile", "cmake", "starlark", "qml", "git-ignore", "env", "c-sharp", "pip-requirements"])
+        [ langName <$> detectLanguage languages p ""
+        | p <- ["Dockerfile.dev", "src/CMakeLists.txt", "BUILD.bazel", "ui/Main.qml", ".dockerignore", ".env.local", "App.cs", "requirements.txt"]
+        ]
   , test "scopes resolve by their longest known prefix" $
       assertEqual
         [scopeStyle defaultTheme "keyword.control", scopeStyle defaultTheme "comment", Nothing]

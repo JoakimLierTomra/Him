@@ -8,6 +8,8 @@ module Him.Lsp.Server
   , sendMessage
   , stopServer
   , findRoot
+  , serverRoot
+  , resolveServer
   ) where
 
 import Control.Concurrent (forkIO, threadDelay)
@@ -24,8 +26,11 @@ import Him.Log (logMsg)
 import Him.Lsp.Config (ServerConfig (..), settingsFor)
 import Him.Lsp.Protocol
 import Him.Lsp.State (ServerInfo (..), Sync (..))
-import System.Directory (doesPathExist)
-import System.FilePath (takeDirectory, (</>))
+import Data.Char (digitToInt, isDigit)
+import Data.List (groupBy, sortOn)
+import Data.Ord (Down (..))
+import System.Directory (doesPathExist, executable, findExecutable, getHomeDirectory, getPermissions, listDirectory)
+import System.FilePath (splitDirectories, takeDirectory, (</>))
 import System.IO (BufferMode (..), Handle, hClose, hFlush, hSetBinaryMode, hSetBuffering)
 import System.Posix.Process (getProcessID)
 import System.Process (CreateProcess (..), ProcessHandle, StdStream (..), createProcess, proc, terminateProcess)
@@ -40,12 +45,68 @@ data Server = Server
 -- | The nearest directory at or above the file's with a root marker, or
 -- the file's own directory.
 findRoot :: [FilePath] -> FilePath -> IO FilePath
-findRoot markers file = go (takeDirectory file)
+findRoot markers file = fromMaybe (takeDirectory file) <$> findMarker markers file
+
+-- | A server's root: the nearest directory with one of its markers, else the
+-- git repository's, else the file's own directory (so a server without
+-- markers runs once per repository, not once per directory).
+serverRoot :: [FilePath] -> FilePath -> IO FilePath
+serverRoot markers file =
+  findMarker markers file >>= \case
+    Just dir -> pure dir
+    Nothing -> findRoot [".git"] file
+
+findMarker :: [FilePath] -> FilePath -> IO (Maybe FilePath)
+findMarker markers file = go (takeDirectory file)
   where
     go dir = do
       found <- or <$> mapM (\m -> doesPathExist (dir </> m)) markers
       let parent = takeDirectory dir
-      if found then pure dir else if parent == dir then pure (takeDirectory file) else go parent
+      if found then pure (Just dir) else if parent == dir then pure Nothing else go parent
+
+-- | The config with its command made the first installed one of the command
+-- and the fallbacks (with their arguments), or the commands tried.
+resolveServer :: ServerConfig -> IO (Either [FilePath] ServerConfig)
+resolveServer config = go ((scCommand config, scArgs config) : scFallbacks config)
+  where
+    go [] = pure (Left (scCommand config : map fst (scFallbacks config)))
+    go ((command, args) : rest) =
+      installed command >>= \case
+        Just found -> pure (Right config {scCommand = found, scArgs = args, scFallbacks = []})
+        Nothing -> go rest
+
+-- | Where a command is installed: on the PATH, or for a path (with @~@ and
+-- @*@ directories, see 'scFallbacks') the first match that is executable,
+-- the highest version first.
+installed :: FilePath -> IO (Maybe FilePath)
+installed command
+  | '/' `notElem` command = findExecutable command
+  | otherwise = do
+      home <- getHomeDirectory
+      let parts = case splitDirectories command of
+            "~" : rest -> home : rest
+            other -> other
+      expand "" parts >>= firstExecutable
+  where
+    expand prefix = \case
+      [] -> pure [prefix]
+      "*" : rest -> do
+        entries <- either (const []) id <$> try @IOException (listDirectory prefix)
+        concat <$> mapM (\entry -> expand (prefix </> entry) rest) (sortOn (Down . versionKey) entries)
+      part : rest -> expand (prefix </> part) rest
+    firstExecutable = \case
+      [] -> pure Nothing
+      candidate : rest -> do
+        ok <- try @IOException (executable <$> getPermissions candidate)
+        if ok == Right True then pure (Just candidate) else firstExecutable rest
+
+-- | Sorts @6.12.0@ above @6.9.1@: numbers compare as numbers.
+versionKey :: String -> [(Integer, String)]
+versionKey = map chunk . groupBy (\x y -> isDigit x == isDigit y)
+  where
+    chunk part
+      | all isDigit part = (foldl' (\n c -> n * 10 + toInteger (digitToInt c)) 0 part, "")
+      | otherwise = (-1, part)
 
 -- | Start a server for a root and complete the handshake. Messages the
 -- editor must see (replies to its requests, notifications) go to

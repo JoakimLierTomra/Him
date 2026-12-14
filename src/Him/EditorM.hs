@@ -104,7 +104,7 @@ openPicker p = modify' (\e -> (rememberPicker e) {edPicker = Just p, edMode = Pi
 -- | Close the picker (remembering it, 'rememberPicker'). Its background jobs
 -- are the caller's to cancel.
 closePicker :: EditorM ()
-closePicker = modify' (\e -> (rememberPicker e) {edPicker = Nothing, edMode = Normal, edPreviews = Map.empty})
+closePicker = modify' (\e -> (rememberPicker e) {edPicker = Nothing, edMode = Normal, edPreviews = Map.empty, edPreviewOrder = []})
 
 -- | Keep the open picker for @'@ to bring back (ADR last-picker), unless it
 -- was left untouched (no query, nothing marked): glancing at a picker does

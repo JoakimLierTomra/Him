@@ -23,9 +23,9 @@ data ExCommand = ExCommand
   -- ^ Receives the whitespace-separated arguments.
   }
 
--- | What the arguments are, for completion: paths, theme names, or one of
--- a fixed list of names.
-data ExArgs = NoArgs | PathArgs | ThemeArgs | NameArgs [Text]
+-- | What the arguments are, for completion: paths, theme names, one of
+-- a fixed list of names, or a setting and its value.
+data ExArgs = NoArgs | PathArgs | ThemeArgs | NameArgs [Text] | SettingArgs
   deriving stock (Eq, Show)
 
 -- | Split a command line into a command name and its arguments.

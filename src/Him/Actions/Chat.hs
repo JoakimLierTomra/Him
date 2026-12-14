@@ -32,7 +32,7 @@ import Him.Chat
 import Him.Chat.Tools
 import Him.Config (Plugin (..), plugin)
 import Him.Document (DocKind (..), Document (..), clampSelection, newDocument, replaceBuffer)
-import Him.Diff (Hunk (..), diffLines)
+import Him.Diff (Hunk (..), diffBuffers)
 import Him.Edit (selectionText)
 import Him.Editor
 import Him.EditorM
@@ -452,10 +452,10 @@ propose i target path buf = do
     Just doc -> do
       known <- gets (\ed -> reviewFor ed target)
       when (isNothing known) $
-        modify' (modifyChat i (\c -> c {csReviews = csReviews c <> [Review target path (Buffer.toLines (docBuffer doc)) [] (-1)]}))
+        modify' (modifyChat i (\c -> c {csReviews = csReviews c <> [Review target path (docBuffer doc) [] (-1)]}))
       modify' (modifyDocument target (replaceBuffer buf (clampSelection buf (docSelection doc))))
       refreshReviews
-      let hunks = diffLines (Buffer.toLines (docBuffer doc)) (Buffer.toLines buf)
+      let hunks = diffBuffers (docBuffer doc) buf
       sayLines i MarkChange ["✎ " <> T.pack path <> "  +" <> T.pack (show (sum (map hNewCount hunks))) <> " −" <> T.pack (show (sum (map hOldCount hunks)))]
       pure (False, proposedResult path)
 
@@ -466,13 +466,16 @@ refreshReviews =
   gets chatOf >>= \case
     Just (chat, cs) | not (null (csReviews cs)) -> do
       ed <- get
-      let refresh rv = case find ((== rvDoc rv) . docId) (allDocuments ed) of
+      let current rv = find ((== rvDoc rv) . docId) (allDocuments ed)
+          stale rv = (docVersion <$> current rv) /= Just (rvVersion rv)
+          refresh rv = case current rv of
             Nothing -> Nothing
             Just d
               | docVersion d == rvVersion rv -> Just rv
-              | otherwise -> Just rv {rvHunks = diffLines (rvBase rv) (Buffer.toLines (docBuffer d)), rvVersion = docVersion d}
+              | otherwise -> Just rv {rvHunks = diffBuffers (rvBase rv) (docBuffer d), rvVersion = docVersion d}
           reviews = [rv | Just rv <- map refresh (csReviews cs), not (null (rvHunks rv))]
-      when (reviews /= csReviews cs) $ modify' (modifyChat (docId chat) (\c -> c {csReviews = reviews}))
+      -- (Most events change no reviewed buffer: nothing to do then.)
+      when (any stale (csReviews cs)) $ modify' (modifyChat (docId chat) (\c -> c {csReviews = reviews}))
     _ -> pure ()
 
 -- | A path the model gave, inside the project (relative to it).
@@ -559,17 +562,17 @@ decide approve rv h = do
           label = hunkLabel (rvPath rv) h
       ok <-
         if approve
-          then case approveOnto h (rvBase rv) current (Buffer.toLines (docSavedBuffer d)) of
+          then case approveOnto h (Buffer.toLines (rvBase rv)) current (Buffer.toLines (docSavedBuffer d)) of
             Nothing ->
               False <$ failWith "this change overlaps your own unsaved edit; save it (:w) or undo it first"
             Just written -> do
               ok <- writeBase d (rvPath rv) written
               when ok $ do
-                setBase i rv (approveHunk h (rvBase rv) current)
+                setBase i rv (approveHunk h (Buffer.toLines (rvBase rv)) current)
                 note i ("approved " <> label)
               pure ok
           else do
-            let current' = Buffer.fromLines (denyHunk h (rvBase rv) current)
+            let current' = Buffer.fromLines (denyHunk h (Buffer.toLines (rvBase rv)) current)
             modify' (modifyDocument (docId d) (\doc -> replaceBuffer current' (clampSelection current' (docSelection doc)) doc))
             note i ("rejected " <> label <> ", its old lines are back")
             pure True
@@ -591,7 +594,7 @@ decideAll approve =
           else do
             sequence_
               [ do
-                  let base = Buffer.fromLines (rvBase rv)
+                  let base = rvBase rv
                   modify' (modifyDocument (docId d) (\doc -> replaceBuffer base (clampSelection base (docSelection doc)) doc))
                   note (docId chat) ("rejected all changes to " <> T.pack (rvPath rv))
               | rv <- csReviews cs
@@ -625,7 +628,7 @@ writeBase d path lines' = do
       pure True
 
 setBase :: Int -> Review -> [Text] -> EditorM ()
-setBase i rv base' = modify' (modifyChat i (\c -> c {csReviews = [if rvDoc r == rvDoc rv then r {rvBase = base', rvVersion = -1} else r | r <- csReviews c]}))
+setBase i rv base' = modify' (modifyChat i (\c -> c {csReviews = [if rvDoc r == rvDoc rv then r {rvBase = Buffer.fromLines base', rvVersion = -1} else r | r <- csReviews c]}))
 
 -- | A decision, for the model's next message.
 note :: Int -> Text -> EditorM ()

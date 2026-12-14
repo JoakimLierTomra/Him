@@ -323,7 +323,7 @@ applyServers overrides table0 = foldr step (Right table0) (Map.toList overrides)
         else case (Map.lookup lang table, soCommand o) of
           (Nothing, Nothing) -> Left ("language-server." <> lang <> ": no built-in server, so a command is needed")
           (base, cmd) ->
-            let b = fromMaybe (ServerConfig "" [] [] lang (JObject []) Nothing) base
+            let b = fromMaybe (ServerConfig "" [] [] lang (JObject []) Nothing []) base
              in Right $
                   Map.insert
                     lang
@@ -334,6 +334,8 @@ applyServers overrides table0 = foldr step (Right table0) (Map.toList overrides)
                       , scLanguageId = fromMaybe (scLanguageId b) (soLanguageId o)
                       , scSettings = fromMaybe (scSettings b) (soSettings o)
                       , scInitOptions = soInitOptions o <|> scInitOptions b
+                      , -- Another command replaces the built-in ones.
+                        scFallbacks = if maybe True (== scCommand b) cmd then scFallbacks b else []
                       }
                     table
 
@@ -437,9 +439,13 @@ defaultConfigTextFor every =
       , "args = " <> list (scArgs sc)
       , "roots = " <> list (scRoots sc) <> "   # files that mark a project's root"
       , "language-id = " <> quoteString (scLanguageId sc)
-      , "# [language-server." <> quoteKey lang <> ".settings]                 # the server's settings, as it documents them"
-      , "# [language-server." <> quoteKey lang <> ".initialization-options]   # sent with initialize"
       ]
+        <> [ "# if not installed: " <> T.intercalate "; " [T.unwords (map T.pack (c : a)) | (c, a) <- scFallbacks sc]
+           | not (null (scFallbacks sc))
+           ]
+        <> [ "# [language-server." <> quoteKey lang <> ".settings]                 # the server's settings, as it documents them"
+           , "# [language-server." <> quoteKey lang <> ".initialization-options]   # sent with initialize"
+           ]
         <> [ l
            | lang == "haskell"
            , l <-

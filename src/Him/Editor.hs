@@ -11,6 +11,7 @@ module Him.Editor
   , Await (..)
   , InfoPlace (..)
   , newEditor
+  , startPrompt
   , keymapMode
     -- * Buffers
   , Buffered (..)
@@ -57,6 +58,7 @@ import Him.Json (Value)
 import Him.Jumplist (Jump (..), Jumplist (..))
 import Data.Sequence qualified as Seq
 import Him.Search (Direction)
+import Him.PromptHistory (HistoryKind, Recall)
 import Him.KeyHints (KeyHints, noHints)
 import Him.Syntax (SyntaxInfo (..))
 import Him.Syntax.Span (LineSpan)
@@ -121,8 +123,8 @@ data InfoBox = InfoBox
   }
   deriving stock (Eq, Show)
 
--- | The candidates of a @tab@ on the command line. Further @tab@s (and
--- @S-tab@) cycle through them, as in Helix.
+-- | The candidates for the word being typed on the @:@ line, listed as it
+-- is typed. @tab@ (and @S-tab@) cycle through them, as in Helix.
 data CmdCompletions = CmdCompletions
   { ccBefore :: !Text
   -- ^ The line before the completed word.
@@ -188,6 +190,13 @@ data Editor = Editor
   -- ^ A count typed before a key, e.g. the @5@ of @5 j@.
   , edCmdLine :: !Text
   -- ^ Text typed on the command line.
+  , edCmdCursor :: !Int
+  -- ^ The cursor on the command line, a character index into 'edCmdLine'.
+  , edHistories :: !(Map HistoryKind [Text])
+  -- ^ What was typed on the @:@ and search prompts, newest first
+  -- ("Him.PromptHistory").
+  , edRecall :: !(Maybe Recall)
+  -- ^ A walk through the history with @up@ / @down@, until the line is edited.
   , edPrompt :: !PromptKind
   , edPreviewPending :: !Bool
   -- ^ The search text changed; the incremental search preview is computed
@@ -200,6 +209,8 @@ data Editor = Editor
   -- ^ The terminal lost its contents (after a suspend): draw everything.
   , edPreviews :: !(Map FilePath Preview)
   -- ^ Files read for the picker's preview (while a picker is open).
+  , edPreviewOrder :: ![FilePath]
+  -- ^ The files in 'edPreviews', the most recently read first.
   , edPicker :: !(Maybe Picker)
   -- ^ The open picker, shown in 'Picking' mode.
   , edLastPickers :: !(Map Text Picker)
@@ -227,8 +238,8 @@ data Editor = Editor
   -- ^ The other windows.
   , edInfo :: !(Maybe InfoBox)
   , edCompletions :: !(Maybe CmdCompletions)
-  -- ^ Candidates from the last @tab@ on the command line, shown until the
-  -- line is edited.
+  -- ^ Candidates for the word being typed on the @:@ line, recomputed
+  -- after every edit; @tab@ cycles through them.
   , edRegisters :: !(Map Char [Text])
   -- ^ Registers, one value per range: @\"@ (the default), @/@ (the last
   -- search), any other character yanked to (@\"a y@), and the last
@@ -272,12 +283,16 @@ newEditor size doc =
     , edPending = []
     , edCount = Nothing
     , edCmdLine = ""
+    , edCmdCursor = 0
+    , edHistories = Map.empty
+    , edRecall = Nothing
     , edPrompt = ExPrompt Normal
     , edPreviewPending = False
     , edAwait = Nothing
     , edLastFind = Nothing
     , edRepaint = False
     , edPreviews = Map.empty
+    , edPreviewOrder = []
     , edPicker = Nothing
     , edLastPickers = Map.empty
     , edEffects = []
@@ -303,6 +318,19 @@ newEditor size doc =
     , edPluginStates = noStates
     , edSeen = unseen
     , edQuit = False
+    }
+
+-- | Start a prompt with this text, the cursor at its end. (The caller
+-- switches to 'CmdLine' mode.)
+startPrompt :: PromptKind -> Text -> Editor -> Editor
+startPrompt kind t e =
+  e
+    { edPrompt = kind
+    , edCmdLine = t
+    , edCmdCursor = T.length t
+    , edCompletions = Nothing
+    , edRecall = Nothing
+    , edPreviewPending = False
     }
 
 -- | The mode whose keymap applies: normal mode in a directory listing uses
