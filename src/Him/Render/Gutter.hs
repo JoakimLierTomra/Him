@@ -14,7 +14,8 @@ import Him.Lsp.State (ShownDiagnostic (..), shownDiagnosticsIn)
 import Him.Document (DocKind (..), Document (..))
 import Him.Chat (ChatMark (..), ChatState (..))
 import Him.Editor (Editor (..), reviewFor)
-import Him.Review (DisplayRow (..), addedLines, displayRows)
+import Him.Review (DisplayRow (..), addedLines)
+import Him.Render.TextArea (screenRows)
 import Him.Options (LineNumbers (..), Options (..))
 import Him.Position (Pos (..))
 import Him.Render.Frame
@@ -39,15 +40,16 @@ gutterWidth ed = case docKind (edDoc ed) of
 signLane :: Editor -> Int
 signLane ed = if edSignLane ed then 1 else 0
 
-drawGutter :: Theme -> Editor -> Rect -> Frame -> Frame
-drawGutter theme ed rect frame0 = case docKind (edDoc ed) of
+-- | The gutter beside a text area of a width (soft wrap needs it).
+drawGutter :: Theme -> Editor -> Int -> Rect -> Frame -> Frame
+drawGutter theme ed textWidth rect frame0 = case docKind (edDoc ed) of
   ChatDoc cs -> drawChatBars theme ed cs rect frame0
   _ -> foldl' drawDisplayRow frame0 (zip [0 ..] rows)
   where
     -- The same rows as the text area: a review's removed lines get a minus,
     -- the lines it adds a plus (ADR change-review).
     review = reviewFor ed (docId doc)
-    rows = displayRows review (lineCount (docBuffer doc)) top (rectHeight rect)
+    rows = screenRows ed textWidth top (rectHeight rect)
     added = addedLines review
     drawDisplayRow f (r, row) = case row of
       LineRow l -> drawRow f r l

@@ -10,6 +10,7 @@ module Him.Review
   , hunkLabel
   , DisplayRow (..)
   , displayRows
+  , displayRowsWrapped
   , rowOfLine
   , addedLines
   ) where
@@ -73,6 +74,8 @@ data DisplayRow
     HeaderRow !Int !Int !Hunk
   | -- | A line the change removes (from the base).
     RemovedRow !Text
+  | -- | A buffer line's continuation (soft wrap): which row of it, from 1.
+    WrapRow !Int !Int
   | -- | Past the end of the buffer.
     EmptyRow
   deriving stock (Eq, Show)
@@ -81,14 +84,18 @@ data DisplayRow
 -- of each change, its header and removed lines. Without a review, the
 -- buffer lines alone.
 displayRows :: Maybe Review -> Int -> Int -> Int -> [DisplayRow]
-displayRows review lineCount top height = take height (go top)
+displayRows review = displayRowsWrapped review (const 1)
+
+-- | 'displayRows' with how many rows each buffer line takes (soft wrap).
+displayRowsWrapped :: Maybe Review -> (Int -> Int) -> Int -> Int -> Int -> [DisplayRow]
+displayRowsWrapped review segments lineCount top height = take height (go top)
   where
     hunks = maybe [] rvHunks review
     base = maybe Buffer.empty rvBase review
     total = length hunks
     go l
       | l > lineCount = repeat EmptyRow
-      | otherwise = before l <> (if l < lineCount then LineRow l : go (l + 1) else repeat EmptyRow)
+      | otherwise = before l <> (if l < lineCount then LineRow l : [WrapRow l k | k <- [1 .. segments l - 1]] <> go (l + 1) else repeat EmptyRow)
     before l =
       concat
         [ HeaderRow (i + 1) total h : [RemovedRow (Buffer.lineAt k base) | k <- [hOldStart h .. hOldStart h + hOldCount h - 1]]

@@ -3,6 +3,8 @@ module Him.Render.TextArea
   ( drawTextArea
   , cursorPosition
   , cursorDisplayCol
+  , screenRows
+  , cursorRow
   ) where
 
 import Data.IntMap.Strict qualified as IntMap
@@ -14,10 +16,10 @@ import Him.Chat.Transcript (Inline (..), inlineSpans)
 import Him.Document (DirEntry (..), DocKind (..), Document (..))
 import Him.Syntax (SyntaxInfo (..))
 import Him.Syntax.Span (LineSpan (..))
-import Him.Review (DisplayRow (..), addedLines, displayRows, rowOfLine)
 import Data.Maybe (listToMaybe)
 import Him.Editor (Editor (..), PromptKind (..), SelectKind (..), reviewFor)
 import Him.Search (compilePattern, lineMatches)
+import Him.Review (DisplayRow (..), addedLines, displayRowsWrapped, rowOfLine)
 import Him.Diff (Hunk (..))
 import Him.Mode (Mode (..))
 import Him.Options (Options (..))
@@ -42,9 +44,10 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
     -- A document under review also shows each proposed change's header
     -- and removed lines (ADR change-review).
     review = reviewFor ed (docId doc)
-    rows = displayRows review (lineCount buf) top (rectHeight rect)
+    rows = screenRows ed (rectWidth rect) top (rectHeight rect)
     drawDisplayRow f (r, row) = case row of
-      LineRow l -> drawRow f r l
+      LineRow l -> drawRow f r l left
+      WrapRow l k -> drawRow f r l (k * rectWidth rect)
       EmptyRow -> putText (rectRow rect + r) (rectCol rect) (themeTilde theme) "~" f
       HeaderRow n total h ->
         band (themeReviewHeader theme) r (" ✎ " <> T.pack (show n) <> "/" <> T.pack (show total) <> "  −" <> T.pack (show (hOldCount h)) <> " +" <> T.pack (show (hNewCount h)) <> (case hintLine hints (InMode Normal) [("chat_approve", "keep"), ("chat_deny", "discard"), ("chat_next_change", "next")] of "" -> ""; t -> "  ·  " <> t)) f
@@ -168,13 +171,13 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
     -- text, then a diagnostic's underline, the selection, a cursor.
     over st = packStyle . (`patchStyle` st) . unpackStyle
 
-    drawRow f r line
+    drawRow f r line rowLeft
       | Just p <- prevFrame
       , Map.lookup (prevRowOf screenRow, rectCol rect) (frameRowKeys p) == Just key =
           remember (copyCells (prevRowOf screenRow) screenRow (rectCol rect) (rectWidth rect) p f)
       | otherwise = remember (putCells screenRow (rectCol rect) visible f)
       where
-        key = RowKey line text spans cursors left (rectCol rect) (rectWidth rect) cls syntax [(a, b, sevRank sev) | (a, b, sev) <- underlines] annotations highlights (tabWidth, lineKind, rulers, matches)
+        key = RowKey line text spans cursors rowLeft (rectCol rect) (rectWidth rect) cls syntax [(a, b, sevRank sev) | (a, b, sev) <- underlines] annotations highlights (tabWidth, lineKind, rulers, matches)
         -- The last search's matches, under the selection.
         matches = maybe [] (`lineMatches` text) searchNeedle
         matchedAt i = any (\(a, b) -> a <= i && i < b) matches
@@ -242,8 +245,8 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
           | otherwise = concatMap charCells (layoutLine tabWidth text) <> lineEndCell
         visible = markRulers . fillCursorLine . annotate . fillRow $
           if plain
-            then take (rectWidth rect) (drop left lineCells)
-            else fixEdges (take (rectWidth rect) (drop left lineCells))
+            then take (rectWidth rect) (drop rowLeft lineCells)
+            else fixEdges (take (rectWidth rect) (drop rowLeft lineCells))
         -- A banded row is filled to the edge (after an empty input's
         -- placeholder).
         fillRow cs
@@ -256,7 +259,7 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
           | lineKind /= 0 = cs <> replicate (rectWidth rect - length cs) (Cell ' ' base)
           | otherwise = cs
         -- A ruler's column, past the line's end too.
-        markRulers cs = case [c | ruler <- rulers, let c = ruler - 1 - left, c >= 0, c < rectWidth rect] of
+        markRulers cs = case [c | ruler <- rulers, let c = ruler - 1 - rowLeft, c >= 0, c < rectWidth rect] of
           [] -> cs
           cols ->
             let padded = cs <> replicate (maximum cols + 1 - length cs) (Cell ' ' base)
@@ -280,7 +283,7 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
            in concat [if isWide c then [Cell c st, Cell continuation st] else [Cell (if c < ' ' then ' ' else c) st] | c <- T.unpack (anText a)]
         -- The line end only shows when it is selected (or a cursor).
         lineEndCell = maybe [] (\st -> [Cell ' ' (over st base)]) (styleAt len)
-        -- A wide character cut by the left or right edge becomes a blank, so
+        -- A wide character cut by the rowLeft or right edge becomes a blank, so
         -- the terminal never draws half of it.
         fixEdges cs = case cs of
           (Cell c st : rest) | c == continuation -> fixRight (Cell ' ' st : rest)
@@ -298,13 +301,42 @@ cursorDisplayCol ed = displayCol (optTabWidth (edOptions ed)) (lineAt l buf) c
 
 -- | Screen position of the primary cursor, if it is inside the area.
 cursorPosition :: Editor -> Rect -> Maybe (Int, Int)
-cursorPosition ed rect = case rowOfLine rows line of
-  Just row | col >= 0 && col < rectWidth rect -> Just (rectRow rect + row, rectCol rect + col)
+cursorPosition ed rect = case cursorRow ed (rectWidth rect) top (rectHeight rect) of
+  Just (row, col) | col >= 0 && col < rectWidth rect -> Just (rectRow rect + row, rectCol rect + col)
   _ -> Nothing
   where
-    View top left = edView ed
-    doc = edDoc ed
-    line = posLine (rangeHead (primary (docSelection doc)))
+    View top _ = edView ed
+
+-- | The row (from the area's top) and column the primary cursor is drawn
+-- at, in an area of a width and height showing lines from @top@.
+cursorRow :: Editor -> Int -> Int -> Int -> Maybe (Int, Int)
+cursorRow ed width top height
+  | optSoftWrap (edOptions ed) =
+      let k = min (segmentsOf ed width line - 1) (col `div` max 1 width)
+          at = if k == 0 then LineRow line else WrapRow line k
+       in (\row -> (row, min (width - 1) (col - k * width))) <$> lookup at (zip rows [0 ..])
+  | otherwise = (,col - viewLeft (edView ed)) <$> rowOfLine rows line
+  where
+    line = posLine (rangeHead (primary (docSelection (edDoc ed))))
+    col = cursorDisplayCol ed
     -- The rows on screen (a review's extra rows included, ADR change-review).
-    rows = displayRows (reviewFor ed (docId doc)) (lineCount (docBuffer doc)) top (rectHeight rect)
-    col = cursorDisplayCol ed - left
+    rows = screenRows ed width top height
+
+-- | The rows a text area of a width and height shows from a top line: a
+-- review's extra rows (ADR change-review), and with soft wrap, as many
+-- rows for each line as it needs.
+screenRows :: Editor -> Int -> Int -> Int -> [DisplayRow]
+screenRows ed width top height =
+  displayRowsWrapped
+    (reviewFor ed (docId (edDoc ed)))
+    (if optSoftWrap (edOptions ed) then segmentsOf ed width else const 1)
+    (lineCount (docBuffer (edDoc ed)))
+    top
+    height
+
+-- | How many rows of a width a line takes when wrapped.
+segmentsOf :: Editor -> Int -> Int -> Int
+segmentsOf ed width line =
+  let text = lineAt line (docBuffer (edDoc ed))
+      w = displayCol (optTabWidth (edOptions ed)) text (T.length text)
+   in max 1 ((w + max 1 width - 1) `div` max 1 width)

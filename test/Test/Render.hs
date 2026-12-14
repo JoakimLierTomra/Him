@@ -125,6 +125,13 @@ renderTests =
           withBox = ed {edInfo = Just (InfoBox "goto" [("g", "Go to the first line")] BottomRight Nothing False)}
           f1 = render defaultTheme Nothing withBox
        in assertEqual (frameCells (render defaultTheme Nothing ed)) (frameCells (render defaultTheme (Just f1) ed))
+  , test "soft wrap: a long line continues on the next rows, the cursor at its end on the last" $
+      let doc = (newDocument Nothing (buf "abcdefghijklmnopqrstuvwxyz\nnext")) {docSelection = single (Range (Pos 0 25) (Pos 0 25) Nothing)}
+          ed = (newEditor (6, 25) doc) {edOptions = defaultOptions {optSoftWrap = True}}
+          f = render defaultTheme Nothing ed
+       in assertEqual
+            (["   1 abcdefghijklmnopqrst", "     uvwxyz", "   2 next"], Just (1, 10), Nothing)
+            (map (T.stripEnd . rowText f) [0 .. 2], frameCursor f, frameScroll f)
   , test "the last search's matches are highlighted, until it is cleared" $
       let ed = (newEditor (6, 30) (newDocument Nothing (buf "ab xab"))) {edRegisters = Map.fromList [('/', ["ab"])], edSearchHighlight = True}
           styles e = [st | Just cells <- [lookupRow (render defaultTheme Nothing e) 0], Cell _ st <- drop 5 (toList cells)]

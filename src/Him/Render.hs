@@ -12,8 +12,7 @@ module Him.Render
 
 import Him.Document (Document (..))
 import Him.Editor (Editor (..), reviewFor, windowBoxes, windowEditor)
-import Him.Review (displayRows, rowOfLine)
-import Him.Buffer (lineCount)
+import Data.Maybe (isJust)
 import Him.Window (Box (..))
 import Him.Mode (Mode (..))
 import Him.Options (CursorKind (..), Options (..), cursorKindFor)
@@ -66,24 +65,28 @@ layout ed = case [l | l <- windowLayouts ed, layoutWindow l == edFocus ed] of
 
 -- | Scroll the view so the primary cursor is on screen.
 ensureCursorVisible :: Editor -> Editor
-ensureCursorVisible ed = ed {edView = reviewed (scrollToCursor (height, rectWidth r) scrolloff cursor (edView ed))}
+ensureCursorVisible ed = ed {edView = extraRows (unwrapped (scrollToCursor (height, rectWidth r) scrolloff cursor (edView ed)))}
   where
     r = layoutText (layout ed)
     height = rectHeight r
     scrolloff = optScrolloff (edOptions ed)
+    wrapping = optSoftWrap (edOptions ed)
     line = posLine (rangeHead (primary (docSelection (edDoc ed))))
-    cursor = (line, cursorDisplayCol ed)
-    -- A review's extra rows (ADR change-review) take screen rows too: scroll further
-    -- until the cursor's line is drawn above the margin.
-    reviewed v = case reviewFor ed (docId (edDoc ed)) of
-      Nothing -> v
-      Just rv -> go (100 :: Int) v
-        where
-          go 0 view = view
-          go n view =
-            case rowOfLine (displayRows (Just rv) (lineCount (docBuffer (edDoc ed))) (viewTop view) height) line of
-              Just row | row < max 1 (height - scrolloff) || viewTop view >= line -> view
-              _ -> go (n - 1) view {viewTop = viewTop view + 1}
+    cursor = (line, if wrapping then 0 else cursorDisplayCol ed)
+    -- Wrapped lines never scroll sideways.
+    unwrapped v = if wrapping then v {viewLeft = 0} else v
+    -- A review's extra rows (ADR change-review) and wrapped lines' rows take
+    -- screen rows too: scroll further until the cursor is drawn above the
+    -- margin.
+    extraRows v
+      | wrapping || isJust (reviewFor ed (docId (edDoc ed))) = go (height + 100) v
+      | otherwise = v
+    go :: Int -> View -> View
+    go 0 view = view
+    go n view =
+      case cursorRow ed {edView = view} (rectWidth r) (viewTop view) height of
+        Just (row, _) | row < max 1 (height - scrolloff) || viewTop view >= line -> view
+        _ -> go (n - 1) view {viewTop = viewTop view + 1}
 
 -- | Render the editor. The previous frame, if given, lets unchanged rows be
 -- reused (see "Him.Render.TextArea").
@@ -98,6 +101,7 @@ render theme prev ed =
     -- The terminal can scroll the focused window's rows only when it spans
     -- the whole width (scrolling moves whole rows).
     scroll
+      | optSoftWrap (edOptions ed) = Nothing
       | rectCol (layoutGutter focused) == 0 && rectCol (layoutStatus focused) == 0 && rectWidth (layoutStatus focused) == cols =
           Just (ScrollInfo (rectRow textR) (rectHeight textR) (viewTop (edView ed)))
       | otherwise = Nothing
@@ -114,7 +118,7 @@ render theme prev ed =
           wed = if isFocused then ed else windowEditor ed (layoutWindow l)
        in drawStatusLine theme isFocused wed (layoutStatus l)
             . drawTextArea theme isFocused prev wed (layoutText l)
-            . drawGutter theme wed (layoutGutter l)
+            . drawGutter theme wed (rectWidth (layoutText l)) (layoutGutter l)
             $ f
     -- A column between windows side by side.
     drawBorders f =
