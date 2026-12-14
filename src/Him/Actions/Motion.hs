@@ -23,7 +23,8 @@ import Him.Actions.Match (awaitedMatchKey)
 import Him.Actions.Register (awaitedRegister)
 import Him.Options (Options (..))
 import Him.Buffer (Buffer)
-import Him.Selection (Range (..), Selection, collapse, normalize, keepPrimary, mapRanges, removePrimary, rotatePrimary)
+import Him.Position (Pos (..))
+import Him.Selection (Range (..), Selection, collapse, primary, rangeHead, normalize, keepPrimary, mapRanges, removePrimary, rotatePrimary)
 
 actions :: [Action]
 actions =
@@ -50,6 +51,11 @@ actions =
       modifyDoc (\d -> d {docSelection = mapRanges (\r -> Range (rangeHead r) (rangeAnchor r) Nothing) (docSelection d)})
   , simple "collapse_selection" GSelection "Reduce the selection to the cursor" $
       modifyDoc (\d -> d {docSelection = mapRanges collapse (docSelection d)})
+  , action "scroll_down" GMovement "Scroll the view down a line (or <count>), the cursor staying on screen" count scrollBy
+  , action "scroll_up" GMovement "Scroll the view up a line (or <count>), the cursor staying on screen" count (scrollBy . negate)
+  , simple "align_view_center" GMovement "Scroll so the cursor's line is in the middle of the view" (alignView (\h _ -> h `div` 2))
+  , simple "align_view_top" GMovement "Scroll so the cursor's line is at the top of the view (but scrolloff)" (alignView (\_ so -> so))
+  , simple "align_view_bottom" GMovement "Scroll so the cursor's line is at the bottom of the view (but scrolloff)" (alignView (\h so -> h - 1 - so))
   , action "page_down" GMovement "Move down a page" count (page 1 1)
   , action "page_up" GMovement "Move up a page" count (page (-1) 1)
   , action "half_page_down" GMovement "Move down half a page" count (page 1 2)
@@ -101,6 +107,45 @@ page direction parts n = do
   vertical delta
   modify' $ \e ->
     e {edView = (edView e) {viewTop = max 0 (min (lines' - 1) (viewTop (edView e) + delta))}}
+
+-- | Scroll by lines (negative: up), then move the cursor into what is
+-- shown (outside the scrolloff margins) if it went off.
+scrollBy :: Int -> EditorM ()
+scrollBy delta = do
+  ed <- get
+  let lines' = Buffer.lineCount (docBuffer (edDoc ed))
+      top = max 0 (min (lines' - 1) (viewTop (edView ed) + delta))
+  modify' (\e -> e {edView = (edView e) {viewTop = top}})
+  keepCursorIn top
+
+-- | Put the cursor's line at a row of the view: the row from the height and
+-- the scrolloff.
+alignView :: (Int -> Int -> Int) -> EditorM ()
+alignView row = do
+  ed <- get
+  let height = focusedTextHeight ed
+      so = scrolloffIn ed
+      line = cursorLine ed
+  modify' (\e -> e {edView = (edView e) {viewTop = max 0 (line - row height so)}})
+
+-- | Move the cursor vertically into the lines shown from @top@.
+keepCursorIn :: Int -> EditorM ()
+keepCursorIn top = do
+  ed <- get
+  let height = focusedTextHeight ed
+      so = scrolloffIn ed
+      line = cursorLine ed
+      lines' = Buffer.lineCount (docBuffer (edDoc ed))
+      low = if top == 0 then 0 else top + so
+      high = min (lines' - 1) (top + height - 1 - so)
+      target = max low (min high line)
+  if target /= line && low <= high then vertical (target - line) else pure ()
+
+scrolloffIn :: Editor -> Int
+scrolloffIn ed = max 0 (min (optScrolloff (edOptions ed)) ((focusedTextHeight ed - 1) `div` 2))
+
+cursorLine :: Editor -> Int
+cursorLine ed = posLine (rangeHead (primary (docSelection (edDoc ed))))
 
 -- | Move lines up (negative) or down, keeping the display column.
 vertical :: Int -> EditorM ()

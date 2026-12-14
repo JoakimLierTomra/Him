@@ -157,6 +157,12 @@ integrationTests = do
   insertKeys <- mapM (uncurry textAfter) [("", "i f o o space b a r C-w esc"), ("  ab", "A C-u esc"), ("  ab", "A C-u C-u esc")]
   pairs <- mapM (uncurry textAfter) [("", "i ( x esc"), ("", "i ( ) esc"), ("", "i ( backspace esc"), ("", "i a ' esc"), ("x", "i [ esc")]
   noPairs <- textAfter "" ": s e t space a u t o - p a i r s space f a l s e ret i ( esc"
+  let tall = start (T.intercalate "\n" [T.pack (show i) | i <- [0 .. 99 :: Int]])
+      viewAndLine e = (viewTop (edView e), posLine (rangeHead (primary (docSelection (edDoc e)))))
+  scrolled <- viewAndLine <$> typeKeys "C-e C-e C-e C-e C-e" tall
+  scrolledBack <- viewAndLine <$> typeKeys "5 C-e z k" tall
+  alignedTop <- viewAndLine <$> typeKeys "2 0 j z t" tall
+  alignedBottom <- viewAndLine <$> typeKeys "5 0 j z b" tall
   adjacentAppend <- typeKeys "% s a ret a backspace" (start "aab")
   adjacentInsert <- textAfter "aab" "% s a ret i backspace esc"
   adjacentType <- textAfter "aab" "% s a ret a X esc"
@@ -324,6 +330,8 @@ integrationTests = do
     , test "C-w and C-u in insert mode" (assertEqual ["foo ", "  ", ""] insertKeys)
     , test "auto-pairs: brackets and quotes are closed, typed closers stepped over" (assertEqual ["(x)", "()", "", "a'", "[x"] pairs)
     , test "auto-pairs can be switched off" (assertEqual "(" noPairs)
+    , test "C-e scrolls, the cursor kept on screen; z k scrolls back" (assertEqual [(5, 8), (4, 8)] [scrolled, scrolledBack])
+    , test "z t and z b put the cursor's line at the top and bottom (but scrolloff)" (assertEqual [(17, 20), (50 - 22 + 3 + 1, 50)] [alignedTop, alignedBottom])
     , test "backspace at adjacent cursors deletes both characters" $
         assertEqual ("b", [Range (Pos 0 0) (Pos 0 0) Nothing]) (B.toText (docBuffer (edDoc adjacentAppend)), ranges (docSelection (edDoc adjacentAppend)))
     , test "backspace at adjacent cursors, one at the start" (assertEqual "ab" adjacentInsert)
