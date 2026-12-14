@@ -246,6 +246,8 @@ insertBindings =
        , ("backspace", "delete_char_backward")
        , ("del", "delete_char_forward")
        , ("C-r", "insert_register")
+       , ("C-w", "delete_word_backward")
+       , ("C-u", "delete_to_line_start")
        ]
 
 -- | Moving and deleting on a one-line input: the command line and a

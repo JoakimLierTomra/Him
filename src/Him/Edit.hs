@@ -21,6 +21,11 @@ module Him.Edit
   , editLines
   , selectedLines
   , joinLines
+  , autoPairs
+  , insertPaired
+  , deletePairBackward
+  , deleteWordBackward
+  , deleteToLineStart
   , incrementNumber
   ) where
 
@@ -260,6 +265,69 @@ joinLines selectSpaces b0 sel0
           , [Pos l k | not (T.null sep)] <> map move sps
           )
     blank c = c == ' ' || c == '\t'
+
+-- | The pairs typed together in insert mode (the @auto-pairs@ setting).
+autoPairs :: [(Char, Char)]
+autoPairs = [('(', ')'), ('[', ']'), ('{', '}'), ('"', '"'), ('\'', '\''), ('`', '`')]
+
+-- | Type a character with auto-pairs, as in Helix: an opening character
+-- also inserts its closing one (with the cursor between them) when no word
+-- follows; a quote only when no word comes before it either; a closing
+-- character the cursor is on is stepped over instead of typed.
+insertPaired :: Char -> Edit
+insertPaired ch b r
+  | ch `elem` map snd autoPairs && next == Just ch = (b, point (nextPos b h))
+  | Just close <- lookup ch autoPairs
+  , nextFree
+  , close /= ch || not (maybe False wordy prev) =
+      let (b', p) = insertText h (T.pack [ch, close]) b in (b', point (prevPos b' p))
+  | otherwise = insertAtHead (T.singleton ch) b r
+  where
+    h = rangeHead r
+    next = charAt h b
+    prev = if posCol h == 0 then Nothing else charAt (Pos (posLine h) (posCol h - 1)) b
+    nextFree = maybe True (\c -> isSpace c || c `elem` (")]}" :: String)) next
+    wordy c = isAlphaNum c || c == '_'
+
+-- | Backspace with auto-pairs: between an empty pair, both go.
+deletePairBackward :: Edit
+deletePairBackward b r
+  | posCol h > 0
+  , Just open <- charAt (Pos (posLine h) (posCol h - 1)) b
+  , Just close <- lookup open autoPairs
+  , charAt h b == Just close =
+      (deleteRange (Pos (posLine h) (posCol h - 1)) (Pos (posLine h) (posCol h + 1)) b, point (Pos (posLine h) (posCol h - 1)))
+  | otherwise = deleteBackward b r
+  where
+    h = rangeHead r
+
+-- | @C-w@ in insert mode: delete the word before the cursor (and the blanks
+-- after it); at a line's start, the line break.
+deleteWordBackward :: Edit
+deleteWordBackward b r
+  | c == 0 = deleteBackward b r
+  | otherwise = (deleteRange (Pos l start) h b, point (Pos l start))
+  where
+    h@(Pos l c) = rangeHead r
+    before = T.take c (lineAt l b)
+    trimmed = T.dropWhileEnd isSpace before
+    kind x = if isAlphaNum x || x == '_' then 0 else if isSpace x then 1 else 2 :: Int
+    word = case T.unsnoc trimmed of
+      Just (_, x) -> T.takeWhileEnd (\y -> kind y == kind x) trimmed
+      Nothing -> ""
+    start = T.length trimmed - T.length word
+
+-- | @C-u@ in insert mode: delete back to the line's indentation (from
+-- within it, to the line's start); at a line's start, the line break.
+deleteToLineStart :: Edit
+deleteToLineStart b r
+  | c == 0 = deleteBackward b r
+  | otherwise = (deleteRange (Pos l start) h b, point (Pos l start))
+  where
+    h@(Pos l c) = rangeHead r
+    indent = T.length (indentOf l b)
+    start = if c > indent then indent else 0
+
 -- | @C-a@ / @C-x@: add to the number under the cursor, or the next one on
 -- its line, and select the result. Leading zeros keep the width.
 incrementNumber :: Integer -> Edit

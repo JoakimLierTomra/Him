@@ -154,6 +154,9 @@ integrationTests = do
   selectNone <- typeKeys "% s z z ret" (start "a b a")
   longWords <- mapM (uncurry textAfter) [("a.b c.d", "W d"), ("a.b c.d", "E d"), ("a.b c.d", "g l B d")]
   increments <- mapM (uncurry textAfter) [("x 9 y", "C-a"), ("3", "5 C-x"), ("v007", "C-a"), ("a-1", "C-a"), ("-1", "C-a")]
+  insertKeys <- mapM (uncurry textAfter) [("", "i f o o space b a r C-w esc"), ("  ab", "A C-u esc"), ("  ab", "A C-u C-u esc")]
+  pairs <- mapM (uncurry textAfter) [("", "i ( x esc"), ("", "i ( ) esc"), ("", "i ( backspace esc"), ("", "i a ' esc"), ("x", "i [ esc")]
+  noPairs <- textAfter "" ": s e t space a u t o - p a i r s space f a l s e ret i ( esc"
   adjacentAppend <- typeKeys "% s a ret a backspace" (start "aab")
   adjacentInsert <- textAfter "aab" "% s a ret i backspace esc"
   adjacentType <- textAfter "aab" "% s a ret a X esc"
@@ -318,6 +321,9 @@ integrationTests = do
     , test "s without matches is reported" (assertEqual (Just (Status Error "no matches: zz")) (edStatus selectNone))
     , test "W E B move over WORDs (punctuation included)" (assertEqual ["c.d", " c.d", "a.b "] longWords)
     , test "C-a and C-x add to and subtract from numbers" (assertEqual ["x 10 y", "-2", "v008", "a-2", "0"] increments)
+    , test "C-w and C-u in insert mode" (assertEqual ["foo ", "  ", ""] insertKeys)
+    , test "auto-pairs: brackets and quotes are closed, typed closers stepped over" (assertEqual ["(x)", "()", "", "a'", "[x"] pairs)
+    , test "auto-pairs can be switched off" (assertEqual "(" noPairs)
     , test "backspace at adjacent cursors deletes both characters" $
         assertEqual ("b", [Range (Pos 0 0) (Pos 0 0) Nothing]) (B.toText (docBuffer (edDoc adjacentAppend)), ranges (docSelection (edDoc adjacentAppend)))
     , test "backspace at adjacent cursors, one at the start" (assertEqual "ab" adjacentInsert)

@@ -23,6 +23,7 @@ import Him.Actions.Register (selectedRegister, yank)
 import Him.History (History, Snapshot (..), redo, undo)
 import Him.Editor (Await (..), Editor (..))
 import Him.Mode (Mode (..))
+import Him.Options (Options (..))
 import Him.Selection
 
 actions :: [Action]
@@ -73,7 +74,10 @@ actions =
       docIndentation >>= \ind -> editSelection (indentLines ind n)
   , action "unindent" GEditing "Take one level (or <count>) of indentation off the selected lines" (optional "1" 1 (int "count")) $ \n ->
       docIndentation >>= \ind -> editSelection (unindentLines ind n)
-  , simple "delete_char_backward" GEditing "Delete the character before the cursor" (edit deleteBackward)
+  , simple "delete_char_backward" GEditing "Delete the character before the cursor (both of an empty pair, with auto-pairs)" $
+      autoPairsOn >>= \on -> edit (if on then deletePairBackward else deleteBackward)
+  , simple "delete_word_backward" GEditing "Delete the word before the cursor (C-w in insert mode)" (edit deleteWordBackward)
+  , simple "delete_to_line_start" GEditing "Delete back to the line's indentation, or its start (C-u in insert mode)" (edit deleteToLineStart)
   , action "increment" GEditing "Add <count> (or 1) to the number under or after the cursor" count $ \n -> edit (incrementNumber (toInteger n))
   , action "decrement" GEditing "Subtract <count> (or 1) from the number under or after the cursor" count $ \n -> edit (incrementNumber (negate (toInteger n)))
   , simple "delete_char_forward" GEditing "Delete the character under the cursor" (edit deleteForward)
@@ -96,6 +100,10 @@ actions =
 
 count :: ArgSpec Int
 count = max 1 <$> optional "1" 1 (int "count")
+
+autoPairsOn :: EditorM Bool
+autoPairsOn = gets (optAutoPairs . edOptions)
+
 -- | Undo or redo: swap the current state with one from the history.
 history :: T.Text -> (Snapshot -> History -> Maybe (Snapshot, History)) -> EditorM ()
 history nothingMsg step = do
@@ -124,7 +132,7 @@ comments toggle = do
     Just l -> maybe (failWith ("no such comments in " <> langName l)) editSelection (toggle l)
 
 insertChar :: Char -> EditorM ()
-insertChar c = edit (insertAtHead (T.singleton c))
+insertChar c = autoPairsOn >>= \on -> edit (if on then insertPaired c else insertAtHead (T.singleton c))
 
 modifySelection :: (Document -> Range -> Range) -> EditorM ()
 modifySelection f = modifyDoc (\d -> d {docSelection = mapRanges (f d) (docSelection d)})
