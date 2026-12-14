@@ -101,6 +101,9 @@ handle config (EvResize rows cols) = do
   modify' (\e -> e {edSize = (rows, cols)})
   -- More lines may be visible now; they need highlighting.
   housekeeping config
+handle config EvClose = do
+  File.quitChecked
+  housekeeping config
 handle config (EvJob result) = do
   Picker.applyJobResult result
   Syntax.applySyntaxResult result

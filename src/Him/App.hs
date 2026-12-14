@@ -27,7 +27,6 @@ import Him.UserConfig (UserConfig (..), applyEditorOptions, applyUserConfigWithI
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Him.Runtime (Runtime, newRuntime)
 import Him.Runtime qualified as Runtime
-import Him.Options (Options (..))
 import Him.Editor
 import Him.Event (Event (..))
 import Him.Directory (loadPath)
@@ -63,8 +62,9 @@ runOn startFrontend every notice files = do
   docs <- traverse (\path -> loadPath False path >>= either (die . T.unpack) pure) files
   logMsg ("starting, files = " <> show files)
   events <- newTChanIO
-  -- The escape timeout is read once, here (a reload does not change it).
-  startFrontend (optEscapeTimeout (userOptions userConfig)) (atomically . mapM_ (writeTChan events)) $ \fe -> do
+  -- The front end reads its settings once, here (a reload does not change
+  -- them: the escape timeout, a GUI's font).
+  startFrontend (userOptions userConfig) (atomically . mapM_ (writeTChan events)) $ \fe -> do
     let trueColor = feTrueColor fe
     (theme, themeProblem) <- either (\e -> (defaultTheme, Just e)) (\t -> (t, Nothing)) <$> themeOf trueColor userConfig
     size <- fromMaybe (24, 80) <$> feSize fe

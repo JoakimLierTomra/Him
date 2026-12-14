@@ -1,0 +1,60 @@
+# ADR sdl-frontend: him-gui, an SDL window through the FFI
+
+*Status: accepted, 2026-10-22.*
+
+## Context
+
+The editor core is separate from the terminal ([ADR ui-layering](ui-layering.md)), and
+a front end is a `Frontend` record. A GUI was wanted without packages from outside the
+boot libraries ([ADR boot-libraries-only](boot-libraries-only.md)), and with the same
+features as the terminal.
+
+## Decision
+
+- **A grid in a window, drawn in C.** `cbits/gui.c` opens an SDL2 window and draws
+  each `Frame`'s cells with FreeType glyphs, fonts chosen through fontconfig. These are
+  C libraries, used through the FFI, so no Haskell package is added. SDL_ttf is not
+  used: FreeType and fontconfig are installed more often, and with them a cell's
+  character falls back to any font that has it (CJK, symbols). Bold and italic come
+  from the family's own faces, else FreeType synthesizes them.
+- **Its own thread.** SDL runs on a thread it starts itself, which owns the window and
+  renderer. Haskell calls only post requests to it (present, minimize, stop,
+  screenshot), and a blocking `him_gui_next_event` hands keys, text, resizes and the
+  close button to a Haskell thread that puts them on the loop's queue. The Haskell
+  side never needs to be on the main OS thread.
+- **Only the changed rows.** `Him.Frontend.Sdl` writes the rows that differ from the
+  last frame into a reused buffer (five words a cell: character, colours, flags), and
+  the C side repaints only those rows into a texture that stays between frames.
+- **Pure parts in the library.** `Him.Frontend.Cells` resolves styles into colours and
+  flags (reverse, dim, the theme's defaults), and `Him.Frontend.SdlKeys` turns SDL's
+  key-down and text events into `Key`s. They have no SDL in them and are tested.
+- **Keys:** printable characters come from SDL's text events, so every layout and
+  AltGr work (a Nordic `@` is AltGr+2); key-down events give keys that type nothing
+  and keys held with Ctrl or left Alt. A text event that repeats a key just given is
+  dropped. Ctrl+Shift+letter is `C-a`, as most terminals send it.
+- **Behind a flag.** `stack build --flag him:gui` builds the `him-gui` executable
+  (`app-gui/`, `gui/`); without the flag it is not buildable, so `him` never needs
+  SDL. `Him.Main.himMainOn` gives it the same command line.
+- **Settings:** `[editor.gui]` `font` (a fontconfig pattern) and `font-size` (pixels),
+  read at startup. The close button is `EvClose`, which quits as `:quit-all` does
+  (refusing with unsaved changes).
+- **Testing without a display:** with `SDL_VIDEODRIVER=dummy`, `HIM_GUI_KEYS` types
+  keys (config-file syntax) into the window, and at each `|` the window is saved as
+  a BMP named by `HIM_GUI_SCREENSHOT` (`%d` counts them).
+
+## Consequences
+
+- Same features as the terminal: every mode, picker, split, popup, theme, cursor
+  shape, underline style and wide character, since they are all in the `Frame`.
+  `C-z` minimizes the window.
+- Limitations: no colour emoji (FreeType's colour bitmaps are not drawn); no mouse,
+  as in the terminal; `clipboard-provider = "termcode"` (OSC 52) writes to the
+  terminal him-gui was started from, so the GUI wants `xclip`, `xsel` or `wl-copy`
+  (`auto` picks them first); a personal build (`him --rebuild`) is a terminal him,
+  so `him-gui` does not start it; plugins need their own `himMainOn` program.
+- The C side needs the SDL2, FreeType and fontconfig headers to build (the `-dev`
+  packages).
+
+*Alternative:* a GUI in another process (Python with Tkinter) over a JSON pipe. Still
+possible ([ADR ui-layering](ui-layering.md)); the SDL front end was tried first because
+it is one program and draws faster.

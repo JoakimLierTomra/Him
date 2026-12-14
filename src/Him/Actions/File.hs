@@ -5,6 +5,7 @@ module Him.Actions.File
   , openFile
   , closeCurrent
   , checkFiles
+  , quitChecked
   ) where
 
 import Control.Exception (IOException, try)

@@ -24,6 +24,7 @@ import Test.Grep
 import Test.Editing
 import Test.SyntaxTree
 import Test.Layers
+import Test.Gui
 
 main :: IO ()
 main = do
@@ -64,6 +65,7 @@ main = do
     , group "align_selections (&)" align
     , group "Him.SyntaxSelect" syntaxSelectTests
     , group "selecting and indenting by syntax (tree-sitter)" syntaxTree
+    , group "Him.Frontend.SdlKeys, Him.Frontend.Cells" guiTests
     , group "Him.Buffer" bufferTests
     , group "Him.Buffer (randomized against a list model)" ropeModelTests
     , group "Him.Buffer.changeBetween" changeTests

@@ -33,7 +33,8 @@ layers 2 and 3, or when a module outside the terminal front end imports
   each `Frame`'s cells in a monospace font, and turn the toolkit's key events into
   `Key`s. Everything else is shared. Binding a toolkit from Haskell needs packages
   outside the boot libraries ([ADR boot-libraries-only](boot-libraries-only.md)), so
-  such a front end would live in a personal build or its own package.
+  such a front end would live in a personal build or its own package. `him-gui` does
+  this with SDL2 through the FFI instead ([ADR sdl-frontend](sdl-frontend.md)).
 - **A front end in another process** (Python with Qt, say): a `Frontend` that writes
   frames (or the rows that changed) to a pipe as JSON (`Him.Json`) and reads keys and
   sizes back. him stays on the boot libraries; the GUI is a separate program.

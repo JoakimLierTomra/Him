@@ -73,6 +73,9 @@ integrationTests = do
   backspace <- textAfter "abc" "a a backspace backspace esc"
   quitDirty <- typeKeys ": q ret" =<< typeKeys "i x esc" (start "")
   quitClean <- typeKeys ": q ret" (start "")
+  let close ed = execStateT (handleEvent config EvClose) ed
+  closeDirty <- close =<< typeKeys "i x esc" (start "")
+  closeSplit <- close =<< typeKeys "C-w v" (start "")
   cmdEsc <- typeKeys ": w esc" (start "")
   wordDelete <- textAfter "hello world" "w d"
   lineDelete <- textAfter "one\ntwo\nthree" "j x d"
@@ -273,6 +276,8 @@ integrationTests = do
     , test "backspace in insert mode" (assertEqual "bc" backspace)
     , test ":q refuses when dirty" (assertEqual (False, True) (edQuit quitDirty, isError (edStatus quitDirty)))
     , test ":q quits when clean" (assertEqual True (edQuit quitClean))
+    , test "closing the window refuses with unsaved changes" (assertEqual (False, True) (edQuit closeDirty, isError (edStatus closeDirty)))
+    , test "closing the window quits, with every split" (assertEqual True (edQuit closeSplit))
     , test "esc leaves the command line" (assertEqual (Normal, "") (edMode cmdEsc, edCmdLine cmdEsc))
     , test "w d deletes a word and its blanks" (assertEqual "world" wordDelete)
     , test "x d deletes a line" (assertEqual "one\nthree" lineDelete)

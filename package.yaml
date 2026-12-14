@@ -75,6 +75,12 @@ library:
   cc-options:
   - -O2
 
+flags:
+  gui:
+    description: Build him-gui, the SDL front end (needs sdl2, freetype2 and fontconfig)
+    default: false
+    manual: true
+
 executables:
   him:
     main:                Main.hs
@@ -88,6 +94,36 @@ executables:
     - '"-with-rtsopts=-xn"'
     dependencies:
     - him
+
+  # The SDL front end (ADR sdl-frontend): stack build --flag him:gui
+  him-gui:
+    main:                Main.hs
+    source-dirs:
+    - app-gui
+    - gui
+    other-modules:
+    - Him.Frontend.Sdl
+    ghc-options:
+    - -threaded
+    - -rtsopts
+    - '"-with-rtsopts=-xn"'
+    dependencies:
+    - him
+    - containers
+    - text
+    when:
+    - condition: flag(gui)
+      then:
+        c-sources:
+        - cbits/gui.c
+        cc-options:
+        - -O2
+        pkg-config-dependencies:
+        - sdl2
+        - freetype2
+        - fontconfig
+      else:
+        buildable: false
 
 tests:
   him-test:

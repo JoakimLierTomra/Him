@@ -14,13 +14,14 @@ import Him.Terminal.Output (writeOutput)
 import Him.Terminal.Raw (withRawTerminal)
 import Him.Terminal.Size (getWindowSize, onResize)
 import Him.Event (Event (..))
+import Him.Options (Options (..))
 
 withTerminal :: StartFrontend
-withTerminal escapeTimeout queue action = do
+withTerminal options queue action = do
   trueColor <- hasTrueColor
   withRawTerminal $ \suspend -> do
     onResize (queue . pure . uncurry EvResize)
-    startInputReader escapeTimeout queue
+    startInputReader (optEscapeTimeout options) queue
     action
       Frontend
         { feSize = getWindowSize

@@ -4,6 +4,7 @@
 -- repository's CI) is @himMain [hostPlugin myPlugin, …]@.
 module Him.Main
   ( himMain
+  , himMainOn
   ) where
 
 import Control.Monad (unless, when)
@@ -15,6 +16,7 @@ import Data.Text.IO qualified as TIO
 import Him.App qualified as App
 import Him.Config (Plugin (..))
 import Him.Config.Default (plugins)
+import Him.Frontend (StartFrontend)
 import Him.GrammarBuild (buildGrammars, fetchGrammars)
 import Him.GrammarList (GrammarSource (..), grammarList)
 import Him.Language (grammarFor, languages)
@@ -31,7 +33,22 @@ import System.Exit (die, exitFailure)
 -- | @him [FILE...]@, @him --dump-default-config@, @him --rebuild@,
 -- @him --grammar [fetch | build [--force]] [NAME...]@, or @him --help@.
 himMain :: [Plugin] -> IO ()
-himMain extra = do
+himMain extra = commandLine extra $ \every files ->
+  -- The released him starts a personal build instead (ADR personal-builds).
+  if null extra
+    then personalBuild >>= maybe (App.runWith every Nothing files) (either (older every files) (\built -> executeFile built False files Nothing))
+    else App.runWith every Nothing files
+  where
+    older every files built = App.runWith every (Just (T.pack built <> " is older than this him: him --rebuild makes it again")) files
+
+-- | The same program on another front end (@him-gui@, ADR sdl-frontend).
+-- It does not start a personal build, which has a terminal front end.
+himMainOn :: StartFrontend -> [Plugin] -> IO ()
+himMainOn frontend extra = commandLine extra (\every -> App.runOn frontend every Nothing)
+
+-- | The command line, with what editing files means.
+commandLine :: [Plugin] -> ([Plugin] -> [FilePath] -> IO ()) -> IO ()
+commandLine extra edit = do
   let every = plugins <> extra
       names = map plName every
   if length (nub names) /= length names
@@ -44,12 +61,7 @@ himMain extra = do
         ["--mcp-bridge", dir] -> runBridge dir
         ["--dump-default-config"] -> TIO.putStr (defaultConfigTextFor every)
         ["--rebuild"] -> rebuild
-        files
-          -- The released him starts a personal build instead (ADR personal-builds).
-          | null extra -> personalBuild >>= maybe (App.runWith every Nothing files) (either older (\built -> executeFile built False files Nothing))
-          | otherwise -> App.runWith every Nothing files
-          where
-            older built = App.runWith every (Just (T.pack built <> " is older than this him: him --rebuild makes it again")) files
+        files -> edit every files
 
 -- | Fetch and build tree-sitter grammars (ADR grammar-setup): by default
 -- those of the built-in languages, or the named ones.

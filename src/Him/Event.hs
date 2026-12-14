@@ -18,6 +18,9 @@ data Event
   | -- | About a second has passed: time to look for files changed on
     -- disk.
     EvTick
+  | -- | The window was asked to close (a GUI's close button): quit, as
+    -- @:quit-all@ does.
+    EvClose
   | -- | A background job reported back ("Him.Runtime").
     EvJob JobResult
   deriving stock (Eq, Show)

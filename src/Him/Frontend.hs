@@ -11,6 +11,7 @@ module Him.Frontend
   ) where
 
 import Him.Event (Event)
+import Him.Options (Options)
 import Him.Render.Frame (Frame)
 
 data Frontend = Frontend
@@ -29,8 +30,8 @@ data Frontend = Frontend
   }
 
 -- | Start a front end and run the action with it; the front end is shut
--- down afterwards, also on an exception. The arguments are the escape
--- timeout in milliseconds (for front ends decoding a byte stream) and where
+-- down afterwards, also on an exception. The arguments are the settings
+-- (as the config file had them at startup) and where
 -- to queue the events it reads (a burst of them at once, so they are
 -- handled before one render).
-type StartFrontend = forall a. Int -> ([Event] -> IO ()) -> (Frontend -> IO a) -> IO a
+type StartFrontend = forall a. Options -> ([Event] -> IO ()) -> (Frontend -> IO a) -> IO a

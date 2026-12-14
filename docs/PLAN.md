@@ -10,15 +10,16 @@ This is the living design document for **him**. It is updated at the end of ever
 him is a modal text editor for the terminal, inspired by Helix and Vim.
 
 Goals:
-- **Terminal first.** It draws with ANSI escape sequences in raw mode. There is no GUI
-  yet, but the terminal is one front end behind an interface ([ADR ui-layering](adr/ui-layering.md)).
+- **Terminal first.** It draws with ANSI escape sequences in raw mode. The terminal is
+  one front end behind an interface ([ADR ui-layering](adr/ui-layering.md)); `him-gui`
+  is another, an SDL window built behind a flag ([ADR sdl-frontend](adr/sdl-frontend.md)).
 - **Selection-first editing (Helix-style).** You select, then act (`w` then `d`, not `dw`).
 - **Few dependencies.** Only GHC boot libraries; nothing from Hackage.
 - **Modular and easy to extend.** Adding a command, a keybinding, or a UI component
   should mean adding code in one obvious place, without changing the core loop.
 - **Testable.** The editing logic is pure, and the IO layer is thin.
 
-Non-goals (for now): a GUI (the core is frontend-free, [ADR module-names](adr/module-names.md), so one could be added),
+Non-goals (for now): native GUI widgets (`him-gui` draws the same grid as the terminal),
 plugins loaded at run time (plugins are compiled in and switched on or off, [ADR git-and-lsp-as-plugins](adr/git-and-lsp-as-plugins.md)),
 Windows support.
 
@@ -109,6 +110,7 @@ there are no numbers, so branches that add decisions do not conflict.
 - [files-changed-on-disk](adr/files-changed-on-disk.md): Files changed on disk are noticed by polling their stamps; `:w` does not overwrite them
 - [ui-layering](adr/ui-layering.md): An editor core, a grid renderer and front ends, kept apart by a test; the terminal is one front end
 - [packaging](adr/packaging.md): `.deb` and Arch packages from shared scripts in `packaging/`, with the grammars in `/usr/lib/him/runtime` and a desktop entry
+- [sdl-frontend](adr/sdl-frontend.md): `him-gui`, an SDL2 + FreeType window in C through the FFI, on its own thread, behind the `gui` build flag
 
 ## 4. Module map
 
@@ -162,6 +164,8 @@ Pure modules are marked *(pure)*.
 |---|---|
 | `Him.App` | The main loop, for any front end: batching, rendering, loop-only effects, themes. `runOn` takes the front end. |
 | `Him.Frontend`, `Him.Frontend.Terminal` | What the loop needs from a front end (size, present a `Frame`, suspend, 24-bit colour; events through a queue); the terminal one. |
+| `Him.Frontend.Cells`, `Him.Frontend.SdlKeys` | Pure parts of the SDL front end: cells as colours and flags; SDL key events as `Key`s. |
+| `gui/Him.Frontend.Sdl`, `cbits/gui.c` | `him-gui` (built with `--flag him:gui`): the FFI front end and the SDL/FreeType window it drives ([ADR sdl-frontend](adr/sdl-frontend.md)). |
 | `Him.Session` | Events to state changes without a frontend: keys, job results, effects, housekeeping, plugins ([ADR module-names](adr/module-names.md)). |
 | `Him.Effect`, `Him.Event`, `Him.Runtime` | Effects and jobs as data; events; the runtime that runs jobs, language servers, REPLs and chat requests ([ADR effects-and-runtime](adr/effects-and-runtime.md)). |
 | `Him.Process`, `Him.Json`, `Him.Log` | Running programs; JSON; debug logging. |
@@ -387,7 +391,8 @@ them in the editor.
 ## 8. Where to pick up
 
 *Last updated 2026-12-16.* Everything the user asked for so far is done. The latest
-work: packages for Debian/Ubuntu and Arch with the grammars and a desktop entry
+work: `him-gui`, an SDL front end with the terminal's features ([ADR sdl-frontend](adr/sdl-frontend.md)).
+Before that: packages for Debian/Ubuntu and Arch with the grammars and a desktop entry
 ([ADR packaging](adr/packaging.md)). Before that: the UI split towards other front ends ([ADR ui-layering](adr/ui-layering.md):
 `Him.Viewport`, `Him.Style`, `Him.Frontend`, the layering test). Before that: selecting and indenting by syntax ([ADR syntax-tree](adr/syntax-tree.md): `A-o` / `A-i` / `A-n` / `A-p`, `m i f`,
 `m n f`, `indents.scm`), files changed on disk ([ADR files-changed-on-disk](adr/files-changed-on-disk.md)), bracketed
@@ -443,8 +448,9 @@ clipboard, picker actions, the jumplist and global search.
      left them for later).
   6. Global search ([ADR global-search](adr/global-search.md)): regex patterns (with item 1), searching open buffers'
      unsaved text, and highlighting the match in the list and preview.
-  7. A second front end on `Him.Frontend` (a grid GUI, or one in another process over
-     JSON); for native widgets, a view model ([ADR ui-layering](adr/ui-layering.md)).
+  7. `him-gui` ([ADR sdl-frontend](adr/sdl-frontend.md)): colour emoji, mouse
+     support (in both front ends), a clipboard through SDL. For native widgets, a view
+     model ([ADR ui-layering](adr/ui-layering.md)).
 - **Known issues:**
   - Zero-width combining characters are treated as width 1; case-insensitive search
     folds ASCII letters only.

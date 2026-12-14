@@ -100,6 +100,11 @@ userConfigTests =
           o = edOptions (applyEditorOptions uc (newEditor (24, 80) (newDocument Nothing (buf ""))))
        in assertEqual (7, True, LineNumbersRelative, False, CursorKindUnderline)
             (optScrolloff o, optShowHidden o, optLineNumbers o, optSmartCase o, optCursorInsert o)
+  , test "gui settings: font and size, checked" $
+      let uc = either (error . show) id (parseUserConfig "[editor.gui]\nfont = \"DejaVu Sans Mono\"\nfont-size = 20\n")
+       in do
+            assertEqual ("DejaVu Sans Mono", 20) (optGuiFont (userOptions uc), optGuiFontSize (userOptions uc))
+            assertEqual (Left ["editor.gui.font-size must be a whole number, at least 4", "editor.gui.font must be a non-empty string"]) (() <$ parseUserConfig "[editor.gui]\nfont-size = 2\nfont = \"\"\n")
   , test "settings are checked: types, ranges, choices, unknown keys in sub-tables" $
       assertEqual
         (Left ["editor.tab-width must be a whole number, at least 1", "editor.line-number must be one of \"absolute\", \"relative\", \"off\"", "editor.search.smart-case must be true or false", "unknown setting editor.search.fuzzy (known in [editor.search]: smart-case, wrap-around, highlight)"])

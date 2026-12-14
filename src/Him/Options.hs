@@ -75,6 +75,10 @@ data Options = Options
   -- ^ Milliseconds to wait after @esc@ for the rest of an escape sequence.
   , optClipboardProvider :: !Text
   -- ^ The provider of the @+@ and @*@ registers ("Him.Clipboard"), or @auto@.
+  , optGuiFont :: !Text
+  -- ^ The font of a GUI front end (a fontconfig pattern), read at startup.
+  , optGuiFontSize :: !Int
+  -- ^ Its size in pixels.
   }
   deriving stock (Eq, Show)
 
@@ -113,6 +117,8 @@ defaultOptions =
     , optPreviewMaxSize = 20 * 1024 * 1024
     , optEscapeTimeout = 30
     , optClipboardProvider = "auto"
+    , optGuiFont = "monospace"
+    , optGuiFontSize = 16
     }
 
 -- | The cursor shape in a mode.
@@ -146,7 +152,7 @@ data OptionSpec = OptionSpec
 -- | The sub-tables, in the order the dump writes them (@""@ is @[editor]@
 -- itself).
 optionSections :: [Text]
-optionSections = ["", "cursor-shape", "lsp", "search", "file-picker", "picker"]
+optionSections = ["", "cursor-shape", "lsp", "search", "file-picker", "picker", "gui"]
 
 optionSpecs :: [OptionSpec]
 optionSpecs =
@@ -184,6 +190,8 @@ optionSpecs =
   , bool "picker.preview" "show the file beside the list" optPreview (\v o -> o {optPreview = v})
   , int "picker.preview-min-width" "narrowest picker that still shows the preview" 0 optPreviewMinWidth (\v o -> o {optPreviewMinWidth = v})
   , int "picker.preview-max-size" "bytes; larger files are not previewed" 0 optPreviewMaxSize (\v o -> o {optPreviewMaxSize = v})
+  , text "gui.font" "the font of him-gui, as a fontconfig pattern (e.g. \"DejaVu Sans Mono\"; read at startup)" optGuiFont (\v o -> o {optGuiFont = v})
+  , int "gui.font-size" "the font size of him-gui in pixels (read at startup)" 4 optGuiFontSize (\v o -> o {optGuiFontSize = v})
   ]
   where
     int :: Text -> Text -> Int -> (Options -> Int) -> (Int -> Options -> Options) -> OptionSpec
@@ -191,6 +199,11 @@ optionSpecs =
       OptionSpec key (doc <> " (a number, at least " <> T.pack (show low) <> ")") (\v o -> case v of
         JInt n | n >= toInteger low, n <= toInteger (maxBound :: Int) -> Right (set (fromInteger n) o)
         _ -> Left ("editor." <> key <> " must be a whole number, at least " <> T.pack (show low))) (T.pack . show . get) []
+    text :: Text -> Text -> (Options -> Text) -> (Text -> Options -> Options) -> OptionSpec
+    text key doc get set =
+      OptionSpec key doc (\v o -> case v of
+        JString t | not (T.null t) -> Right (set t o)
+        _ -> Left ("editor." <> key <> " must be a non-empty string")) (quote . get) []
     bool :: Text -> Text -> (Options -> Bool) -> (Bool -> Options -> Options) -> OptionSpec
     bool key doc get set =
       OptionSpec key doc (\v o -> case v of

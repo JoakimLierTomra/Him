@@ -28,6 +28,18 @@ stack test                   # run the test suite
 stack install                # build and install the built binary
 ```
 
+`him-gui` is the same editor in a window (SDL2, FreeType, fontconfig; it needs their
+`-dev` packages, e.g. `libsdl2-dev libfreetype-dev libfontconfig-dev`):
+
+```sh
+stack build --flag him:gui   # also builds him-gui
+stack exec him-gui -- <files>
+```
+
+Its font is set under `[editor.gui]`: `font = "DejaVu Sans Mono"` (a fontconfig
+pattern) and `font-size = 16` (pixels). The window's close button quits as `:qa`
+does; `C-z` minimizes it.
+
 ## What it does
 
 - **Editing, Helix-style.** Select, then act. Multiple selections; `f t`, counts,
@@ -125,8 +137,9 @@ Debug logging: set the `HIM_LOG` env var.
 
 ```
 app/Main.hs         himMain [] (Him.Main: --grammar, --rebuild, --dump-default-config, …), then Him.App.runWith
+app-gui/, gui/      him-gui: himMainOn withSdl [] (Him.Frontend.Sdl, built with --flag him:gui)
 src/Him/…           the library (module map: docs/PLAN.md §4)
-cbits/              C used through FFI: text scans, terminal size, tree-sitter
+cbits/              C used through FFI: text scans, terminal size, tree-sitter, the SDL window (gui.c)
 test/               the test suite (test/Test/*.hs) with a minimal built-in harness
 bench/              bench.py (vim/helix comparison, Python stdlib only), micro-benchmarks
 dev/                fake-claude: a stand-in for `claude` to check the chat without a model;
