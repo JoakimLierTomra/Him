@@ -100,7 +100,7 @@ actionsFor :: [Plugin] -> [Action]
 actionsFor every = actionsWith every every
 
 exCommandsWith :: [Plugin] -> [Plugin] -> [ExCommand]
-exCommandsWith every on = File.exCommands <> Search.exCommands <> Window.exCommands <> Register.exCommands <> pluginCommands every <> concatMap plExCommands on
+exCommandsWith every on = File.exCommands <> Edit.exCommands <> Search.exCommands <> Window.exCommands <> Register.exCommands <> pluginCommands every <> concatMap plExCommands on
 
 -- | Switching plugins while running (carried out by the main loop).
 pluginCommands :: [Plugin] -> [ExCommand]

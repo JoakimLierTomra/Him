@@ -1,6 +1,7 @@
 -- | Actions that change modes or text.
 module Him.Actions.Edit
   ( actions
+  , exCommands
   , insertChar
   ) where
 
@@ -23,7 +24,9 @@ import Him.Actions.Register (selectedRegister, yank)
 import Him.History (History, Snapshot (..), redo, undo)
 import Him.Editor (Await (..), Editor (..))
 import Him.Mode (Mode (..))
+import Him.Ex (ExArgs (..), ExCommand (..))
 import Him.Options (Options (..))
+import Text.Read (readMaybe)
 import Him.Selection
 
 actions :: [Action]
@@ -80,6 +83,7 @@ actions =
   , simple "delete_to_line_start" GEditing "Delete back to the line's indentation, or its start (C-u in insert mode)" (edit deleteToLineStart)
   , action "increment" GEditing "Add <count> (or 1) to the number under or after the cursor" count $ \n -> edit (incrementNumber (toInteger n))
   , action "decrement" GEditing "Subtract <count> (or 1) from the number under or after the cursor" count $ \n -> edit (incrementNumber (negate (toInteger n)))
+  , action "reflow" GEditing "Rewrap the selected lines to a width (default: the text-width setting)" (optional "text-width" 0 (int "width")) reflow
   , simple "delete_char_forward" GEditing "Delete the character under the cursor" (edit deleteForward)
   , simple "delete_selection" GEditing "Delete the selection (and yank it)" $ do
       yank =<< selectedRegister
@@ -97,6 +101,22 @@ actions =
   , simple "suspend" GMisc "Suspend the editor (fg in the shell brings it back)" (request Suspend)
   ]
 
+exCommands :: [ExCommand]
+exCommands =
+  [ ExCommand ["reflow"] "Rewrap the selected lines to a width: :reflow 72 (without one, the text-width setting)" NoArgs $ \case
+      [] -> reflow 0
+      [w] | Just n <- readMaybe (T.unpack w), n > 0 -> reflow n
+      _ -> failWith "usage: :reflow [width]"
+  ]
+
+-- | Rewrap to a width; 0 means the @text-width@ setting. Comment prefixes
+-- are those of the document's language.
+reflow :: Int -> EditorM ()
+reflow n = do
+  width <- if n > 0 then pure n else gets (optTextWidth . edOptions)
+  d <- getDoc
+  let lang = docPath d >>= \p -> detectLanguage languages p (Buffer.lineAt 0 (docBuffer d))
+  editSelection (reflowLines (lang >>= langLineComment) width)
 
 count :: ArgSpec Int
 count = max 1 <$> optional "1" 1 (int "count")

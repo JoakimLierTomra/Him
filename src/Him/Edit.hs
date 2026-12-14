@@ -27,6 +27,8 @@ module Him.Edit
   , deleteWordBackward
   , deleteToLineStart
   , incrementNumber
+  , reflowLines
+  , reflowParagraph
   ) where
 
 import Data.Char (isAlphaNum, isDigit, isSpace)
@@ -355,3 +357,71 @@ incrementNumber delta b r = case [n | n@(s, e, _) <- numbers, e > c || (s <= c &
            in (start, i + length ds, T.pack (['-' | negative] <> ds)) : go (i + length ds) rest'
       | otherwise = go (i + 1) rest
 
+-- | @:reflow@: rewrap the lines the selection touches so none is wider
+-- than a width (where words allow). Paragraphs end at blank lines and where
+-- the prefix changes; a prefix is the indentation and, if given, the line
+-- comment token and the spaces after it, and every wrapped line keeps it.
+-- Each run of touched lines is selected afterwards.
+reflowLines :: Maybe Text -> Int -> Buffer -> Selection -> (Buffer, Selection)
+reflowLines comment width b sel = (b', fromMaybe sel (fromRanges newRanges prim))
+  where
+    blocks = runs (IntSet.toAscList (IntSet.fromList (selectedLines b sel)))
+    runs = \case
+      [] -> []
+      l : ls -> let (more, rest) = span' l ls in (l, last (l : more)) : runs rest
+    span' prev = \case
+      x : xs | x == prev + 1 -> let (m, r) = span' x xs in (x : m, r)
+      xs -> ([], xs)
+    -- Top down, with how many lines the blocks above added.
+    (b', newRanges) = go 0 b blocks
+    go _ buf [] = (buf, [])
+    go shift buf ((s, e) : rest) =
+      let s' = s + shift
+          new = concatMap (reflowParagraph comment width) (paragraphs comment [lineAt l buf | l <- [s' .. e + shift]])
+          buf1 = replaceLines s' (e + shift + 1) new buf
+          lastLine = s' + length new - 1
+          (buf2, rs) = go (shift + length new - (e - s + 1)) buf1 rest
+       in (buf2, Range (Pos s' 0) (Pos lastLine (max 0 (T.length (lineAt lastLine buf1) - 1))) Nothing : rs)
+    primLine = posLine (rangeHead (primary sel))
+    prim = length (takeWhile (\(_, e) -> e < primLine) blocks)
+
+-- | Group lines into paragraphs: runs with one prefix; a line with nothing
+-- after its prefix is a paragraph of its own (kept as it is).
+paragraphs :: Maybe Text -> [Text] -> [[Text]]
+paragraphs comment = \case
+  [] -> []
+  l : ls
+    | blankAfterPrefix l -> [l] : paragraphs comment ls
+    | otherwise ->
+        let (same, rest) = break (\x -> blankAfterPrefix x || linePrefix comment x /= linePrefix comment l) ls
+         in (l : same) : paragraphs comment rest
+  where
+    blankAfterPrefix x = T.all isSpace (T.drop (T.length (linePrefix comment x)) x)
+
+linePrefix :: Maybe Text -> Text -> Text
+linePrefix comment line = indent <> marker
+  where
+    indent = T.takeWhile (\c -> c == ' ' || c == '\t') line
+    rest = T.drop (T.length indent) line
+    marker = case comment of
+      Just tok | not (T.null tok), tok `T.isPrefixOf` rest -> tok <> T.takeWhile (== ' ') (T.drop (T.length tok) rest)
+      _ -> ""
+
+-- | Rewrap one paragraph's words to a width, each line with the first
+-- line's prefix. A word wider than the width stays whole on its own line.
+reflowParagraph :: Maybe Text -> Int -> [Text] -> [Text]
+reflowParagraph comment width = \case
+  [] -> []
+  ls@(first : _)
+    | null ws -> ls
+    | otherwise -> map (prefix <>) (fill ws)
+    where
+      prefix = linePrefix comment first
+      ws = concatMap (T.words . T.drop (T.length prefix)) ls
+      room = width - T.length prefix
+      fill = \case
+        [] -> []
+        w : rest -> line w rest
+      line acc = \case
+        w : rest | T.length acc + 1 + T.length w <= room -> line (acc <> " " <> w) rest
+        rest -> acc : fill rest

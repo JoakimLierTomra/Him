@@ -174,6 +174,9 @@ integrationTests = do
   scrolledBack <- viewAndLine <$> typeKeys "5 C-e z k" tall
   alignedTop <- viewAndLine <$> typeKeys "2 0 j z t" tall
   alignedBottom <- viewAndLine <$> typeKeys "5 0 j z b" tall
+  reflowed <- textAfter "aaa bbb ccc ddd\n\neee" "% : r e f l o w space 7 ret"
+  reflowDefault <- textAfter (T.unwords (replicate 30 "word")) "% : r e f l o w ret"
+  reflowComment <- inFile "a.hs" "  -- aa bb cc dd" "% : r e f l o w space 1 2 ret"
   adjacentAppend <- typeKeys "% s a ret a backspace" (start "aab")
   adjacentInsert <- textAfter "aab" "% s a ret i backspace esc"
   adjacentType <- textAfter "aab" "% s a ret a X esc"
@@ -356,6 +359,9 @@ integrationTests = do
     , test "auto-pairs can be switched off" (assertEqual "(" noPairs)
     , test "C-e scrolls, the cursor kept on screen; z k scrolls back" (assertEqual [(5, 8), (4, 8)] [scrolled, scrolledBack])
     , test "z t and z b put the cursor's line at the top and bottom (but scrolloff)" (assertEqual [(17, 20), (50 - 22 + 3 + 1, 50)] [alignedTop, alignedBottom])
+    , test ":reflow wraps paragraphs to a width" (assertEqual "aaa bbb\nccc ddd\n\neee" reflowed)
+    , test ":reflow without a width uses text-width (80)" (assertEqual (T.intercalate "\n" [T.unwords (replicate 16 "word"), T.unwords (replicate 14 "word")]) reflowDefault)
+    , test ":reflow keeps the indentation and comment prefix" (assertEqual "  -- aa bb\n  -- cc dd" reflowComment)
     , test "backspace at adjacent cursors deletes both characters" $
         assertEqual ("b", [Range (Pos 0 0) (Pos 0 0) Nothing]) (B.toText (docBuffer (edDoc adjacentAppend)), ranges (docSelection (edDoc adjacentAppend)))
     , test "backspace at adjacent cursors, one at the start" (assertEqual "ab" adjacentInsert)

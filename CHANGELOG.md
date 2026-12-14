@@ -15,6 +15,7 @@ and this project adheres to the
 - `C-a` / `C-x` increment / decrement the number under or after each cursor, with a count.
 - **View mode `z`:** `z z` / `z c` centre the cursor's line, `z t` / `z b` put it at the top / bottom, `z j` / `z k` (and `C-e` / `C-y`) scroll by lines.
 - `soft-wrap = true` wraps long lines at the window's edge.
+- `:reflow [width]` rewraps the selected paragraphs to the width (default: the new `text-width` setting, 80), keeping indentation and comment prefixes.
 - The list under the `:` line is the built-in `command-menu` plugin (on by default). `command-menu = false` under `[plugins]`, or `:plugin-disable command-menu`, gives a minimal him: no popup, while `tab` still completes and cycles on the line.
 - `tab` on the `:` line steps through the listed candidates, highlighted, and the list stays as it was: one row per command (its names and description), settings with their descriptions. Completion menus (the `:` line's, LSP completion) are drawn as `ui.menu`, so the chosen row stands out in themes like gruvbox.
 - `:set <setting> <value>` changes a setting for this session (`:set rulers [80, 120]`, `:set cursorline=true`, `:set line-number relative`); without a value it shows the setting. `:toggle <setting>` switches a flag or steps through a choice. The `:` line completes setting names and their values.
