@@ -157,7 +157,8 @@ Pure modules are marked *(pure)*.
 
 | Module | Responsibility |
 |---|---|
-| `Him.App` | The terminal frontend: raw mode, input, the loop (batching, rendering, loop-only effects), themes. |
+| `Him.App` | The main loop, for any front end: batching, rendering, loop-only effects, themes. `runOn` takes the front end. |
+| `Him.Frontend`, `Him.Frontend.Terminal` | What the loop needs from a front end (size, present a `Frame`, suspend, 24-bit colour; events through a queue); the terminal one. |
 | `Him.Session` | Events to state changes without a frontend: keys, job results, effects, housekeeping, plugins ([ADR module-names](adr/module-names.md)). |
 | `Him.Effect`, `Him.Event`, `Him.Runtime` | Effects and jobs as data; events; the runtime that runs jobs, language servers, REPLs and chat requests ([ADR effects-and-runtime](adr/effects-and-runtime.md)). |
 | `Him.Process`, `Him.Json`, `Him.Log` | Running programs; JSON; debug logging. |

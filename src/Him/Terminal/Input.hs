@@ -1,7 +1,7 @@
 -- | Turning terminal input bytes into 'Key's.
 --
 -- The decoder is pure ('decodeKeys'); 'startInputReader' runs it on a
--- background thread and pushes events into a channel.
+-- background thread and hands the events it decodes to a queue.
 module Him.Terminal.Input
   ( decodeKeys
   , decodeInput
@@ -9,7 +9,6 @@ module Him.Terminal.Input
   ) where
 
 import Control.Concurrent (forkIO, threadWaitRead)
-import Control.Concurrent.STM (TChan, atomically, writeTChan)
 import Control.Monad (unless, void)
 import Data.Bits ((.&.))
 import Data.ByteString (ByteString)
@@ -33,8 +32,8 @@ import System.Timeout (timeout)
 -- many milliseconds for the rest of an escape sequence before deciding it
 -- is the Esc key (@editor.escape-timeout@). A bracketed paste is sent as
 -- one 'EvPaste' once its end marker has arrived, however long that takes.
-startInputReader :: Int -> TChan Event -> IO ()
-startInputReader escapeMillis chan = void (forkIO (loop B.empty))
+startInputReader :: Int -> ([Event] -> IO ()) -> IO ()
+startInputReader escapeMillis queue = void (forkIO (loop B.empty))
   where
     loop pending = do
       -- With an incomplete sequence pending, only wait a short while
@@ -54,7 +53,7 @@ startInputReader escapeMillis chan = void (forkIO (loop B.empty))
           let (events, rest) = decodeInput True pending
           send events
           loop rest
-    send events = atomically (mapM_ (writeTChan chan) events)
+    send = queue
 
 data Step
   = -- | A key, and the remaining input.

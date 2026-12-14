@@ -1,9 +1,11 @@
--- | The terminal frontend: raw mode, input, the main loop (batching events,
--- rendering, the effects only the loop can carry out) and the theme. The
--- event handling itself is "Him.Session".
+-- | The main loop, for any front end ("Him.Frontend"): batching events,
+-- rendering, the effects only the loop can carry out, and the theme. The
+-- event handling itself is "Him.Session"; the terminal is
+-- "Him.Frontend.Terminal".
 module Him.App
   ( run
   , runWith
+  , runOn
   , handleEvent
   ) where
 
@@ -32,15 +34,12 @@ import Him.Directory (loadPath)
 import Him.Log (logMsg)
 import Him.Render (render)
 import Him.Viewport (ensureCursorVisible)
-import Him.Render.Diff (diffFrames)
 import Him.Render.Frame (Frame)
 import Him.Render.Theme (Theme (..), defaultTheme)
-import Him.Theme.Load (hasTrueColor, loadTheme)
+import Him.Theme.Load (loadTheme)
 import Control.Applicative ((<|>))
-import Him.Terminal.Input (startInputReader)
-import Him.Terminal.Output (writeOutput)
-import Him.Terminal.Raw (withRawTerminal)
-import Him.Terminal.Size (getWindowSize, onResize)
+import Him.Frontend (Frontend (..), StartFrontend)
+import Him.Frontend.Terminal (withTerminal)
 import System.Exit (die)
 import Him.Session
 import Him.PromptHistory (loadHistories, saveHistory)
@@ -53,20 +52,22 @@ run = runWith plugins Nothing
 -- contrib, then a personal build's own ("Him.Main", ADR personal-builds); with a
 -- message to show at the start.
 runWith :: [Plugin] -> Maybe T.Text -> [FilePath] -> IO ()
-runWith every notice files = do
+runWith = runOn withTerminal
+
+-- | The same, on another front end.
+runOn :: StartFrontend -> [Plugin] -> Maybe T.Text -> [FilePath] -> IO ()
+runOn startFrontend every notice files = do
   -- The user's config; a broken one starts the defaults and says why.
   (userConfig, config, problem) <- loadConfigWith every
-  trueColor <- hasTrueColor
-  (theme, themeProblem) <- either (\e -> (defaultTheme, Just e)) (\t -> (t, Nothing)) <$> themeOf trueColor userConfig
-  -- Load before entering raw mode, so errors print normally.
+  -- Load before starting the front end (raw mode), so errors print normally.
   docs <- traverse (\path -> loadPath False path >>= either (die . T.unpack) pure) files
   logMsg ("starting, files = " <> show files)
-  withRawTerminal $ \suspend -> do
-    events <- newTChanIO
-    size <- fromMaybe (24, 80) <$> getWindowSize
-    onResize (atomically . writeTChan events . uncurry EvResize)
-    -- The escape timeout is read once, here (a reload does not change it).
-    startInputReader (optEscapeTimeout (userOptions userConfig)) events
+  events <- newTChanIO
+  -- The escape timeout is read once, here (a reload does not change it).
+  startFrontend (optEscapeTimeout (userOptions userConfig)) (atomically . mapM_ (writeTChan events)) $ \fe -> do
+    let trueColor = feTrueColor fe
+    (theme, themeProblem) <- either (\e -> (defaultTheme, Just e)) (\t -> (t, Nothing)) <$> themeOf trueColor userConfig
+    size <- fromMaybe (24, 80) <$> feSize fe
     -- Files changed on disk are looked for every second.
     _ <- forkIO (forever (threadDelay 1000000 >> atomically (writeTChan events EvTick)))
     runtime <- newRuntime config (atomically . writeTChan events)
@@ -80,7 +81,7 @@ runWith every notice files = do
     themeRef <- newIORef theme
     previewRef <- newIORef (Nothing, Nothing)
     shownRef <- newIORef Nothing
-    eventLoop (Loop configRef userRef themeRef trueColor previewRef shownRef every) runtime suspend events start {edEffects = []}
+    eventLoop (Loop configRef userRef themeRef trueColor previewRef shownRef every) runtime fe events start {edEffects = []}
     Runtime.shutdown runtime
 
 -- | The theme a config names (@[editor] theme@), or the built-in one.
@@ -98,8 +99,8 @@ loadNamedTheme trueColor name =
 
 -- | What the loop keeps besides the editor: the config, the user's config
 -- it was made from (to make it again with other plugins), the theme (all
--- replaced by :config-reload, :plugin-*, :theme), and whether the terminal
--- shows 24-bit colour. Then the theme previewed on the : line (the name
+-- replaced by :config-reload, :plugin-*, :theme), and whether the front
+-- end shows 24-bit colour. Then the theme previewed on the : line (the name
 -- and, if it loaded, the theme), the name of the theme last drawn, and
 -- every plugin of this build.
 data Loop = Loop (IORef Config) (IORef UserConfig) (IORef Theme) Bool (IORef (Maybe T.Text, Maybe Theme)) (IORef (Maybe T.Text)) [Plugin]
@@ -110,8 +111,8 @@ data Loop = Loop (IORef Config) (IORef UserConfig) (IORef Theme) Bool (IORef (Ma
 maxBatch :: Int
 maxBatch = 512
 
-eventLoop :: Loop -> Runtime -> IO () -> TChan Event -> Editor -> IO ()
-eventLoop (Loop configRef userRef themeRef trueColor previewRef shownRef every) runtime suspend events = go Nothing
+eventLoop :: Loop -> Runtime -> Frontend -> TChan Event -> Editor -> IO ()
+eventLoop (Loop configRef userRef themeRef trueColor previewRef shownRef every) runtime fe events = go Nothing
   where
     go :: Maybe Frame -> Editor -> IO ()
     go prev ed0 = do
@@ -126,7 +127,7 @@ eventLoop (Loop configRef userRef themeRef trueColor previewRef shownRef every) 
       -- change of colours is drawn everywhere too.
       let previous = if edRepaint flushed || previewChanged then Nothing else prev
           frame = render theme previous ed
-      writeOutput (diffFrames previous frame)
+      fePresent fe previous frame
       next <- atomically (readTChan events) >>= batch maxBatch ed
       unless (edQuit next) (go (Just frame) next)
 
@@ -193,9 +194,9 @@ eventLoop (Loop configRef userRef themeRef trueColor previewRef shownRef every) 
       PluginCommand (Just (name, on)) -> setPlugin ed name on
       SaveHistory kind entries -> ed <$ saveHistory kind entries
       Suspend -> do
-        suspend
+        feSuspend fe
         -- The window may have changed meanwhile.
-        size <- fromMaybe (edSize ed) <$> getWindowSize
+        size <- fromMaybe (edSize ed) <$> feSize fe
         pure ed {edRepaint = True, edSize = size}
       _ -> pure ed
 

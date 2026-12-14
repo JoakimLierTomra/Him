@@ -7,7 +7,6 @@ module Him.Theme.Load
   , loadThemeFrom
   , themeNames
   , themeNamesIn
-  , hasTrueColor
   ) where
 
 import Control.Exception (IOException, try)
@@ -22,13 +21,7 @@ import Him.Paths (themeDirs)
 import Him.Render.Theme (Theme, defaultTheme, fromScopes)
 import Him.Theme
 import System.Directory (doesFileExist, listDirectory)
-import System.Environment (lookupEnv)
 import System.FilePath (dropExtension, takeExtension, (</>))
-
--- | Does the terminal say it shows 24-bit colour (@$COLORTERM@)? Otherwise
--- themes are reduced to the 256-colour palette.
-hasTrueColor :: IO Bool
-hasTrueColor = maybe False (`elem` ["truecolor", "24bit"]) <$> lookupEnv "COLORTERM"
 
 -- | A theme by name, with warnings about what in it was skipped.
 loadTheme :: Bool -> Text -> IO (Either Text (Theme, [Text]))

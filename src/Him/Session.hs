@@ -1,7 +1,7 @@
 -- | The editor session without a frontend: turning events into state
 -- changes (keys through the keymap, job results), the effects that need
 -- the config, housekeeping after each event, and plugins coming and going.
--- The terminal loop ("Him.App") drives it; another frontend could too.
+-- The main loop ("Him.App") drives it, whichever front end it runs on.
 module Him.Session
   ( loadConfig
   , loadConfigWith
