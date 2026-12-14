@@ -2,7 +2,6 @@
 -- diagnostics; only while a plugin draws there) and line numbers.
 module Him.Render.Gutter
   ( drawGutter
-  , gutterWidth
   ) where
 
 import Data.Text qualified as T
@@ -15,7 +14,7 @@ import Him.Document (DocKind (..), Document (..))
 import Him.Chat (ChatMark (..), ChatState (..))
 import Him.Editor (Editor (..), reviewFor)
 import Him.Review (DisplayRow (..), addedLines)
-import Him.Render.TextArea (screenRows)
+import Him.Viewport (screenRows, signLane)
 import Him.Options (LineNumbers (..), Options (..))
 import Him.Position (Pos (..))
 import Him.Render.Frame
@@ -23,24 +22,6 @@ import Him.Render.Theme
 import Him.Terminal.Ansi (Style (..))
 import Him.Selection (primary, rangeHead)
 import Him.View (View (..))
-
--- | Width of the gutter: a column for signs (when a plugin draws them), the
--- digits of the largest line number (at least three; none when line
--- numbers are off), and one column of padding.
-gutterWidth :: Editor -> Int
-gutterWidth ed = case docKind (edDoc ed) of
-  -- The chat has no line numbers: a column for its bars (ADR chat-panel).
-  ChatDoc _ -> 1
-  -- A terminal's screen takes the whole width (ADR terminal).
-  TermDoc _ -> 0
-  _ -> signLane ed + numbers + 1
-  where
-    numbers = case optLineNumbers (edOptions ed) of
-      LineNumbersOff -> 0
-      _ -> max 3 (length (show (lineCount (docBuffer (edDoc ed)))))
-
-signLane :: Editor -> Int
-signLane ed = if edSignLane ed then 1 else 0
 
 -- | The gutter beside a text area of a width (soft wrap needs it).
 drawGutter :: Theme -> Editor -> Int -> Rect -> Frame -> Frame

@@ -7,16 +7,12 @@ module Him.Render
   ( render
   , Layout (..)
   , layout
-  , ensureCursorVisible
   ) where
 
-import Him.Document (DocKind (..), Document (..))
-import Him.Editor (Editor (..), reviewFor, windowBoxes, windowEditor)
-import Data.Maybe (isJust)
+import Him.Editor (Editor (..), windowBoxes, windowEditor)
 import Him.Window (Box (..))
 import Him.Mode (Mode (..))
 import Him.Options (CursorKind (..), Options (..), cursorKindFor)
-import Him.Position (Pos (..))
 import Him.Render.Canvas
 import Him.Render.CommandLine
 import Him.Render.Frame
@@ -27,9 +23,9 @@ import Him.Render.Picker
 import Him.Render.StatusLine
 import Him.Render.TextArea
 import Him.Render.Theme
-import Him.Selection (primary, rangeHead)
 import Him.Terminal.Ansi (CursorShape (..))
-import Him.View (View (..), scrollToCursor)
+import Him.View (View (..))
+import Him.Viewport (gutterWidthIn)
 
 -- | Where one window's parts go: the gutter and text area, and its status
 -- line below them.
@@ -55,41 +51,13 @@ layoutIn w (Box row col height width) ed =
   where
     textRows = max 0 (height - 1)
     -- Drop the gutter in very narrow windows.
-    gutter = if width > 20 then gutterWidth ed else 0
+    gutter = gutterWidthIn width ed
 
 -- | The focused window's layout.
 layout :: Editor -> Layout
 layout ed = case [l | l <- windowLayouts ed, layoutWindow l == edFocus ed] of
   l : _ -> l
   [] -> layoutIn (edFocus ed) (Box 0 0 (max 0 (fst (edSize ed) - 1)) (snd (edSize ed))) ed
-
--- | Scroll the view so the primary cursor is on screen.
-ensureCursorVisible :: Editor -> Editor
-ensureCursorVisible ed = ed {edView = extraRows (unwrapped (scrollToCursor (height, rectWidth r) scrolloff cursor (edView ed)))}
-  where
-    r = layoutText (layout ed)
-    height = rectHeight r
-    -- A terminal's screen ends at the window's bottom (ADR terminal).
-    scrolloff = case docKind (edDoc ed) of
-      TermDoc _ -> 0
-      _ -> optScrolloff (edOptions ed)
-    wrapping = optSoftWrap (edOptions ed)
-    line = posLine (rangeHead (primary (docSelection (edDoc ed))))
-    cursor = (line, if wrapping then 0 else cursorDisplayCol ed)
-    -- Wrapped lines never scroll sideways.
-    unwrapped v = if wrapping then v {viewLeft = 0} else v
-    -- A review's extra rows (ADR change-review) and wrapped lines' rows take
-    -- screen rows too: scroll further until the cursor is drawn above the
-    -- margin.
-    extraRows v
-      | wrapping || isJust (reviewFor ed (docId (edDoc ed))) = go (height + 100) v
-      | otherwise = v
-    go :: Int -> View -> View
-    go 0 view = view
-    go n view =
-      case cursorRow ed {edView = view} (rectWidth r) (viewTop view) height of
-        Just (row, _) | row < max 1 (height - scrolloff) || viewTop view >= line -> view
-        _ -> go (n - 1) view {viewTop = viewTop view + 1}
 
 -- | Render the editor. The previous frame, if given, lets unchanged rows be
 -- reused (see "Him.Render.TextArea").

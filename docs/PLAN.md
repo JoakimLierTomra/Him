@@ -129,6 +129,7 @@ Pure modules are marked *(pure)*.
 | `Him.History` | Undo/redo snapshots *(pure)*. |
 | `Him.LineEdit`, `Him.PromptHistory` | Editing a prompt or picker query at a cursor *(pure)*; the `:` and search histories, kept in the state directory ([ADR prompt-input](adr/prompt-input.md)). |
 | `Him.TextWidth`, `Him.View` | Display columns (tabs, wide and control characters); scrolling with scrolloff *(pure)*. |
+| `Him.Viewport` | Where text goes on screen, for any grid front end: the gutter's width, the rows a text area shows (soft wrap, review rows), the cursor's row, scrolling it into view *(pure)*. |
 | `Him.Document` | A buffer with its selection, path, history, kind (text, directory listing, REPL, chat), git/LSP/syntax state; `changeDocument`, `replaceBuffer`, `unsaved` *(pure)*. |
 | `Him.Transcript` | REPL and chat buffers: output before the input, `ret` takes the input ([ADR repl](adr/repl.md), [ADR ai-chat](adr/ai-chat.md)) *(pure)*. |
 | `Him.File`, `Him.Directory`, `Him.FileTree`, `Him.Ignore` | Loading and saving files (zero-copy for valid UTF-8); directory listings; the ignore-aware parallel file walk; gitignore rules. |

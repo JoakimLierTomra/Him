@@ -2,15 +2,12 @@
 module Him.Render.TextArea
   ( drawTextArea
   , cursorPosition
-  , cursorDisplayCol
-  , screenRows
-  , cursorRow
   ) where
 
 import Data.IntMap.Strict qualified as IntMap
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
-import Him.Buffer (endPos, lineAt, lineCount)
+import Him.Buffer (endPos, lineAt)
 import Him.Chat (ChatMark (..), ChatState (..), ChatStatus (..))
 import Him.Chat.Transcript (Inline (..), inlineSpans)
 import Him.Document (DirEntry (..), DocKind (..), Document (..))
@@ -19,7 +16,7 @@ import Him.Syntax.Span (LineSpan (..))
 import Data.Maybe (listToMaybe)
 import Him.Editor (Editor (..), PromptKind (..), SelectKind (..), reviewFor)
 import Him.Search (compilePattern, lineMatches)
-import Him.Review (DisplayRow (..), addedLines, displayRowsWrapped, rowOfLine)
+import Him.Review (DisplayRow (..), addedLines)
 import Him.Diff (Hunk (..))
 import Him.Mode (Mode (..))
 import Him.Options (Options (..))
@@ -32,8 +29,9 @@ import Him.Lsp.State (ShownDiagnostic (..), shownDiagnosticsIn)
 import Him.Terminal.Ansi (Style (..), defaultStyle, packStyle, patchStyle, unpackStyle)
 import Him.Selection
 import Him.Term (termLineStyles)
-import Him.TextWidth (displayCol, glyphs, isWide, layoutLine)
+import Him.TextWidth (glyphs, isWide, layoutLine)
 import Him.View (View (..))
+import Him.Viewport (cursorRow, screenRows)
 import Him.PluginUI (Annotation (..), Face (..), Highlight (..), annotationsIn, highlightsIn)
 import Him.KeyHints (HintScope (..), hintLine, keyFor)
 
@@ -297,13 +295,6 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
           (Cell c st : rest) | isWide c -> reverse (Cell ' ' st : rest)
           _ -> cs
 
--- | Display column of the primary cursor.
-cursorDisplayCol :: Editor -> Int
-cursorDisplayCol ed = displayCol (optTabWidth (edOptions ed)) (lineAt l buf) c
-  where
-    buf = docBuffer (edDoc ed)
-    Pos l c = rangeHead (primary (docSelection (edDoc ed)))
-
 -- | Screen position of the primary cursor, if it is inside the area.
 cursorPosition :: Editor -> Rect -> Maybe (Int, Int)
 cursorPosition ed rect = case cursorRow ed (rectWidth rect) top (rectHeight rect) of
@@ -311,37 +302,3 @@ cursorPosition ed rect = case cursorRow ed (rectWidth rect) top (rectHeight rect
   _ -> Nothing
   where
     View top _ = edView ed
-
--- | The row (from the area's top) and column the primary cursor is drawn
--- at, in an area of a width and height showing lines from @top@.
-cursorRow :: Editor -> Int -> Int -> Int -> Maybe (Int, Int)
-cursorRow ed width top height
-  | optSoftWrap (edOptions ed) =
-      let k = min (segmentsOf ed width line - 1) (col `div` max 1 width)
-          at = if k == 0 then LineRow line else WrapRow line k
-       in (\row -> (row, min (width - 1) (col - k * width))) <$> lookup at (zip rows [0 ..])
-  | otherwise = (,col - viewLeft (edView ed)) <$> rowOfLine rows line
-  where
-    line = posLine (rangeHead (primary (docSelection (edDoc ed))))
-    col = cursorDisplayCol ed
-    -- The rows on screen (a review's extra rows included, ADR change-review).
-    rows = screenRows ed width top height
-
--- | The rows a text area of a width and height shows from a top line: a
--- review's extra rows (ADR change-review), and with soft wrap, as many
--- rows for each line as it needs.
-screenRows :: Editor -> Int -> Int -> Int -> [DisplayRow]
-screenRows ed width top height =
-  displayRowsWrapped
-    (reviewFor ed (docId (edDoc ed)))
-    (if optSoftWrap (edOptions ed) then segmentsOf ed width else const 1)
-    (lineCount (docBuffer (edDoc ed)))
-    top
-    height
-
--- | How many rows of a width a line takes when wrapped.
-segmentsOf :: Editor -> Int -> Int -> Int
-segmentsOf ed width line =
-  let text = lineAt line (docBuffer (edDoc ed))
-      w = displayCol (optTabWidth (edOptions ed)) text (T.length text)
-   in max 1 ((w + max 1 width - 1) `div` max 1 width)

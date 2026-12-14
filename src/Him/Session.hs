@@ -56,7 +56,7 @@ import Him.Event (Event (..))
 import Him.Key (Key (..), KeyCode (..), plain, showKey)
 import Him.Keymap (Keymap, Resolved (..), emptyKeymap, resolve, unionKeymap)
 import Him.Log (logMsg)
-import Him.Render (ensureCursorVisible)
+import Him.Viewport (ensureCursorVisible)
 import System.Exit (die)
 
 -- | The config: the user's file on top of the defaults. On a problem, the
