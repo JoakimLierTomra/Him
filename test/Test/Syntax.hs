@@ -22,7 +22,7 @@ import Data.Maybe (isJust)
 import Him.Language (detectLanguage, langName, languages)
 import Data.IntMap.Strict qualified as IntMap
 import Him.Key
-import Him.Terminal.Ansi (packStyle)
+import Him.Style (packStyle)
 import Him.Render (render)
 import Him.Render.Frame (Cell (..), Frame (..))
 import Him.Render.Theme (defaultTheme, scopeStyle)

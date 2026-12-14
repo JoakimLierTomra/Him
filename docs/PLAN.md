@@ -130,6 +130,7 @@ Pure modules are marked *(pure)*.
 | `Him.LineEdit`, `Him.PromptHistory` | Editing a prompt or picker query at a cursor *(pure)*; the `:` and search histories, kept in the state directory ([ADR prompt-input](adr/prompt-input.md)). |
 | `Him.TextWidth`, `Him.View` | Display columns (tabs, wide and control characters); scrolling with scrolloff *(pure)*. |
 | `Him.Viewport` | Where text goes on screen, for any grid front end: the gutter's width, the rows a text area shows (soft wrap, review rows), the cursor's row, scrolling it into view *(pure)*. |
+| `Him.Style` | Colours, underline styles, text styles and their packed form, cursor shapes: what a front end draws with, apart from how a terminal spells it *(pure)*. |
 | `Him.Document` | A buffer with its selection, path, history, kind (text, directory listing, REPL, chat), git/LSP/syntax state; `changeDocument`, `replaceBuffer`, `unsaved` *(pure)*. |
 | `Him.Transcript` | REPL and chat buffers: output before the input, `ret` takes the input ([ADR repl](adr/repl.md), [ADR ai-chat](adr/ai-chat.md)) *(pure)*. |
 | `Him.File`, `Him.Directory`, `Him.FileTree`, `Him.Ignore` | Loading and saving files (zero-copy for valid UTF-8); directory listings; the ignore-aware parallel file walk; gitignore rules. |
@@ -160,7 +161,7 @@ Pure modules are marked *(pure)*.
 | `Him.Session` | Events to state changes without a frontend: keys, job results, effects, housekeeping, plugins ([ADR module-names](adr/module-names.md)). |
 | `Him.Effect`, `Him.Event`, `Him.Runtime` | Effects and jobs as data; events; the runtime that runs jobs, language servers, REPLs and chat requests ([ADR effects-and-runtime](adr/effects-and-runtime.md)). |
 | `Him.Process`, `Him.Json`, `Him.Log` | Running programs; JSON; debug logging. |
-| `Him.Terminal.*` | Raw mode, input decoding, output, size, escape sequences (incl. OSC 10/11 colours). |
+| `Him.Terminal.*` | Raw mode, input decoding, output, size, escape sequences for `Him.Style` styles (incl. OSC 10/11 colours). |
 | `Him.Render`, `Him.Render.*` | Layout per window and the components: `Gutter`, `TextArea`, `StatusLine`, `CommandLine`, `Info`, `Picker`, `Completion`, `Canvas` (a plugin's box, [ADR plugin-canvas](adr/plugin-canvas.md)); `Frame` and `Diff` ([ADR row-reuse-and-scrolling](adr/row-reuse-and-scrolling.md)). |
 | `Him.Theme`, `Him.Theme.Load`, `Him.Render.Theme` | Helix theme files *(pure)*; finding and loading them; the render-side theme ([ADR helix-themes](adr/helix-themes.md)). |
 

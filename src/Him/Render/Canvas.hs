@@ -10,7 +10,7 @@ import Him.Editor (Editor (..))
 import Him.PluginUI (Canvas (..), OpenCanvas (..))
 import Him.Render.Frame
 import Him.Render.Theme
-import Him.Terminal.Ansi (packStyle, patchStyle)
+import Him.Style (packStyle, patchStyle)
 
 drawCanvas :: Theme -> Editor -> Rect -> Frame -> Frame
 drawCanvas theme ed (Rect r c h w) f = case edCanvas ed of

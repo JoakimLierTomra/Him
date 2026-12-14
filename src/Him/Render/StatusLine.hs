@@ -16,7 +16,7 @@ import Him.Render.Frame
 import Him.Render.Theme
 import Him.Selection (primary, primaryIndex, rangeCount, rangeHead)
 import Him.PluginUI (Segment (..), Side (..), segmentsFor)
-import Him.Terminal.Ansi (Style (..), patchStyle)
+import Him.Style (Style (..), patchStyle)
 
 drawStatusLine :: Theme -> Bool -> Editor -> Rect -> Frame -> Frame
 drawStatusLine theme focused ed rect =

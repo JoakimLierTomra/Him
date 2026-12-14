@@ -25,7 +25,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Him.Syntax.Span (LineSpan)
 import Him.PluginUI (Annotation, Highlight)
-import Him.Terminal.Ansi (Color (..), CursorShape (..), PackedStyle, Style, packStyle, packedDefault)
+import Him.Style (Color (..), CursorShape (..), PackedStyle, Style, packStyle, packedDefault)
 
 data Cell = Cell
   { cellChar :: {-# UNPACK #-} !Char

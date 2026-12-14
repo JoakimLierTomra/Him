@@ -49,7 +49,7 @@ import Him.Mode (Mode (..))
 import Him.Position (Pos (..))
 import Him.Render.Diff (diffFrames)
 import Him.Selection
-import Him.Terminal.Ansi (Color (..), Style (..), Underline (..), defaultStyle, patchStyle)
+import Him.Style (Color (..), Style (..), Underline (..), defaultStyle, patchStyle)
 import Him.Render (render)
 import Him.Render.Theme (Theme (..), defaultTheme, fromScopes)
 import Him.Theme (defaultThemeText, downsample, mergeThemeFiles, parseColor, parseThemeFile, resolveTheme)

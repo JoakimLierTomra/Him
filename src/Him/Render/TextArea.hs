@@ -26,7 +26,7 @@ import Him.Render.Theme
 import Him.Lsp.Protocol (Severity (..))
 import Him.GitState (SignKind (..))
 import Him.Lsp.State (ShownDiagnostic (..), shownDiagnosticsIn)
-import Him.Terminal.Ansi (Style (..), defaultStyle, packStyle, patchStyle, unpackStyle)
+import Him.Style (Style (..), defaultStyle, packStyle, patchStyle, unpackStyle)
 import Him.Selection
 import Him.Term (termLineStyles)
 import Him.TextWidth (glyphs, isWide, layoutLine)

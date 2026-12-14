@@ -23,7 +23,7 @@ import Him.Render.Picker
 import Him.Render.StatusLine
 import Him.Render.TextArea
 import Him.Render.Theme
-import Him.Terminal.Ansi (CursorShape (..))
+import Him.Style (CursorShape (..))
 import Him.View (View (..))
 import Him.Viewport (gutterWidthIn)
 

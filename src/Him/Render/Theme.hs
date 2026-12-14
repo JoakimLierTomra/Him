@@ -18,7 +18,7 @@ import Him.GitState (SignKind (..))
 import Him.Lsp.Protocol (Severity (..))
 import Him.Mode (Mode (..))
 import Him.PluginUI (Face (..))
-import Him.Terminal.Ansi
+import Him.Style
 import Him.Theme (defaultThemeText, parseThemeFile, resolveTheme)
 
 data Theme = Theme

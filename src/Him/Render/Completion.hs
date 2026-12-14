@@ -11,7 +11,7 @@ import Him.Lsp.Protocol (CompletionItem (..))
 import Him.Lsp.State (Completion (..))
 import Him.Render.Frame
 import Him.Render.Theme
-import Him.Terminal.Ansi (Style (..))
+import Him.Style (Style (..))
 
 -- | At most this many rows are shown; the list scrolls with the selection.
 menuRows :: Int

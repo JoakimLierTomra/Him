@@ -33,7 +33,7 @@ import Him.Render (render)
 import Him.Render.Frame (Cell (..), Frame (..))
 import Him.Render.Theme (Theme (..), defaultTheme, scopeStyle)
 import Him.Session (handleEvent, switchPlugins)
-import Him.Terminal.Ansi (packStyle, patchStyle)
+import Him.Style (packStyle, patchStyle)
 import System.Directory (createDirectoryIfMissing, getTemporaryDirectory, removeDirectoryRecursive, doesDirectoryExist)
 import System.Process (callProcess, readProcess)
 import Test.Harness

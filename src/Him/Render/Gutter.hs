@@ -19,7 +19,7 @@ import Him.Options (LineNumbers (..), Options (..))
 import Him.Position (Pos (..))
 import Him.Render.Frame
 import Him.Render.Theme
-import Him.Terminal.Ansi (Style (..))
+import Him.Style (Style (..))
 import Him.Selection (primary, rangeHead)
 import Him.View (View (..))
 

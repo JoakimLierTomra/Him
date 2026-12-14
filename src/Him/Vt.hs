@@ -36,7 +36,7 @@ import Data.Sequence (Seq)
 import Data.Sequence qualified as Seq
 import Data.Text (Text)
 import Data.Text qualified as T
-import Him.Terminal.Ansi (Color (..), PackedStyle, Style (..), Underline (..), defaultStyle, packStyle, packedDefault)
+import Him.Style (Color (..), PackedStyle, Style (..), Underline (..), defaultStyle, packStyle, packedDefault)
 import Him.TextWidth (isWide)
 import Text.Read (readMaybe)
 

@@ -39,7 +39,7 @@ import Him.Buffer (Buffer)
 import Him.Buffer qualified as B
 import Him.Key (Key (..), KeyCode (..), Modifier (..))
 import Him.Position (Pos (..))
-import Him.Terminal.Ansi (PackedStyle, packedDefault)
+import Him.Style (PackedStyle, packedDefault)
 import Him.Vt (Cell (..), Line (..), Vt)
 import Him.Vt qualified as Vt
 

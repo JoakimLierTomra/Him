@@ -34,7 +34,7 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Him.Json (Value (..), asObject)
-import Him.Terminal.Ansi (Color (..), Style (..), Underline (..), defaultStyle)
+import Him.Style (Color (..), Style (..), Underline (..), defaultStyle)
 import Him.Toml (parseToml)
 
 -- | A theme file as written: its parent, palette, and scope entries (not

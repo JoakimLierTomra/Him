@@ -14,7 +14,7 @@ import Him.Render.Frame
 import Him.Render.Theme
 import Data.IntMap.Strict qualified as IntMap
 import Him.Syntax.Span (LineSpan (..))
-import Him.Terminal.Ansi (Style (..), packStyle, patchStyle)
+import Him.Style (Style (..), packStyle, patchStyle)
 import Him.LineEdit (scrollFor)
 
 -- | Where the box goes inside the area: most of it, centred.

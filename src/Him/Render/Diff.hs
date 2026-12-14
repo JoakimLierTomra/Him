@@ -14,6 +14,7 @@ import Data.Sequence (Seq)
 
 import Data.Sequence qualified as Seq
 import Him.Render.Frame
+import Him.Style
 import Him.Terminal.Ansi
 
 -- | Output that turns the previous frame into the new one. Without a
