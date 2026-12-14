@@ -298,7 +298,7 @@ Each milestone ends with something runnable, and with this file updated.
 - [x] **Helix editing gaps.** `.` (repeat the last change on the current
   selections, as in Helix/Kakoune: the keys of the last text-changing command, plus
   what was typed in insert mode), macros (`Q` / `q`, kept as key names in a register),
-  regex search (`/ ? s *`) with highlighted matches, `S` / `K` / `A-K`, WORD motions,
+  regex search (`/ ? s *`) with highlighted matches, `S` / `K` / `D`, WORD motions,
   auto-pairs and `C-w` / `C-u` in insert mode, `C-a` / `C-x`, the `z` view mode,
   `soft-wrap` and `:reflow [width]` (`text-width`).
 
@@ -316,7 +316,7 @@ them in the editor.
 | Mode | Keys |
 |---|---|
 | Normal (moving) | counts (`5 j`); `h j k l`, arrows, `home`/`end`; `w b e` (words), `W B E` (WORDs); `g g` / `g e` (first / last line), `<count> g g` (that line), `g h` / `g l` (line start / end); `C-f` / `C-b` (also `pagedown` / `pageup`), `C-d` / `C-u` (half pages); `C-e` / `C-y` (scroll a line), `z` + `z c t b j k` (view: centre, top, bottom, scroll); `f t F T` + a character, `A-.` repeats; `m m` (the matching bracket); `C-z` suspends. |
-| Normal (selecting) | `x` (the selection's whole lines; repeat to extend), `X` (the whole lines, never adding one), `;` (collapse), `v` (select mode), `%` (all), `s` (matches inside the selection), `C` (copy the selection to the next line), `,` / `A-,` (keep / remove the primary), `(` / `)` (rotate), `A-s` (split into lines), `S` (split on a regex), `K` / `A-K` (keep / remove the selections matching a regex); `m i` / `m a` + `w W p m ( [ { < " ' \`` (inside / around a text object; `b B r c q` name `() {} [] <> \`\`` without AltGr or dead keys). |
+| Normal (selecting) | `x` (the selection's whole lines; repeat to extend), `X` (the whole lines, never adding one), `;` (collapse), `v` (select mode), `%` (all), `s` (matches inside the selection), `C` (copy the selection to the next line), `,` / `A-,` (keep / remove the primary), `(` / `)` (rotate), `A-s` (split into lines), `S` (split on a regex), `K` / `D` (keep / remove the selections matching a regex); `m i` / `m a` + `w W p m ( [ { < " ' \`` (inside / around a text object; `b B r c q` name `() {} [] <> \`\`` without AltGr or dead keys). |
 | Normal (editing) | `i a I A` (insert before / after / at the line's start / end), `o` / `O` (on a new line below / above), `d` (delete), `c` (change), `y` (yank), `p` / `P` (paste after / before), `"` + a register before any of them (`+` clipboard, `*` primary, `_` discard), `r` + a character (replace each selected character), `- l` / `- u` / `- s` (lower / upper / swap case), `C-c` (toggle comments), `J` / `A-J` (join lines / and select the spaces), `<` / `>` (unindent / indent the lines, with a count), `R` (replace with the register), `space y` / `space p` / `space P` / `space R` (the clipboard), `u` / `U` (undo / redo), `.` (repeat the last change), `Q` / `q` (record / replay a macro, register `@` or `"` + one), `C-a` / `C-x` (increment / decrement); `m s` + a character (surround), `m r` + two (replace the pair), `m d` + one (delete the pair; `m` the closest). |
 | Normal (search) | `/` / `?` (regexes, with preview), `n` / `N`, `*` or `'` (selection as the pattern), `esc` / `:noh` (hide the match highlight). |
 | Select | Normal mode where motions extend; a `:` command runs in select mode and comes back to it; `g o` puts the cursor at the selection's other end (Vim's `o`; also in normal mode); `o` / `O` open a line as in normal mode (as in Helix); `v` / `esc` back; `y` yanks and goes back. |
@@ -374,7 +374,7 @@ them in the editor.
 ## 8. Where to pick up
 
 *Last updated 2026-12-14.* Everything the user asked for so far is done. The latest
-work: the Helix editing gaps (`.`, macros, regex search with `S` / `K` / `A-K` and
+work: the Helix editing gaps (`.`, macros, regex search with `S` / `K` / `D` and
 match highlighting, `W B E`, auto-pairs, `C-w` / `C-u`, `C-a` / `C-x`, `z`,
 `soft-wrap`, `:reflow`). Before that: the completion menu behaves as in Helix (nothing selected at first, `tab`
 inserts, `ret` without a selection breaks the line, any other key closes it), and
@@ -412,7 +412,7 @@ clipboard, picker actions, the jumplist and global search.
 - **Ideas, roughly by value:**
   0. Plugin API follow-ups (`docs/PLUGIN-API.md`): `him --update`, and a real run of a
      personal build (needs the network).
-  1. Regex patterns in global search (`space /`); a regex preview while typing `K` / `A-K`.
+  1. Regex patterns in global search (`space /`); a regex preview while typing `K` / `D`.
   2. Incremental tree-sitter parsing (the buffer's `changeBetween` is ready) and
      injections.
   3. Detecting files changed on disk.

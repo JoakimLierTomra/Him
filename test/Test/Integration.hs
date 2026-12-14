@@ -159,7 +159,7 @@ integrationTests = do
   macro <- typeKeys "Q A ; esc j Q 2 q" (start "a\nb\nc\nd")
   macroNamed <- textAfter "a\nb" "\" m Q A ! esc j Q \" m q"
   splitOn <- typeKeys "% S , ret" (start "a,bb,c")
-  kept <- mapM (\ks -> rangeCount . docSelection . edDoc <$> typeKeys ks (start "a,bb,c")) ["% S , ret K b ret", "% S , ret A-K b ret", "% S , ret K ! b ret"]
+  kept <- mapM (\ks -> rangeCount . docSelection . edDoc <$> typeKeys ks (start "a,bb,c")) ["% S , ret K b ret", "% S , ret D b ret", "% S , ret K ! b ret"]
   regexSearch <- selectionAfter "abbbc" "/ b + ret"
   starEscaped <- selectionAfter "a.c abc a.c" "E * n"
   regexSelect <- textAfter "a12b3" "% s [ 0 - 9 ] + ret d"
@@ -348,7 +348,7 @@ integrationTests = do
     , test "a macro in a chosen register" (assertEqual "a!\nb!" macroNamed)
     , test "S splits the selection on a pattern" $
         assertEqual [Range (Pos 0 0) (Pos 0 0) Nothing, Range (Pos 0 2) (Pos 0 3) Nothing, Range (Pos 0 5) (Pos 0 6) Nothing] (ranges (docSelection (edDoc splitOn)))
-    , test "K keeps matching ranges, A-K removes them, K ! keeps the others" (assertEqual [1, 2, 2] kept)
+    , test "K keeps matching ranges, D removes them, K ! keeps the others" (assertEqual [1, 2, 2] kept)
     , test "/ takes a regex" (assertEqual (Pos 0 1, Pos 0 3) regexSearch)
     , test "* searches for the selection literally" (assertEqual (Pos 0 8, Pos 0 10) starEscaped)
     , test "s takes a regex" (assertEqual "ab" regexSelect)

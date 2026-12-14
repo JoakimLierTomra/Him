@@ -33,7 +33,7 @@ stack install                # build and install the built binary
 - **Editing, Helix-style.** Select, then act. Multiple selections; `f t`, counts,
   pages. Match mode: `m i w`, `m a (`, `m s"`, `m r ( [`, `m d (`, `m m`.
 - **Repeat, macros, regexes.** `.` repeats the last change; `Q` records a macro and
-  `q` replays it. Searches and `s` take regexes; `S` splits on one, `K` / `A-K` keep /
+  `q` replays it. Searches and `s` take regexes; `S` splits on one, `K` / `D` keep /
   remove matching selections, and the matches are highlighted. `W B E` move by WORDs,
   `C-a` / `C-x` change numbers, `z` adjusts the view, `:reflow [width]` rewraps
   paragraphs, `soft-wrap = true` wraps long lines; insert mode pairs brackets and has

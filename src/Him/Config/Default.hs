@@ -175,7 +175,7 @@ normalBindings =
        , ("s", "select_matches")
        , ("S", "split_selection")
        , ("K", "keep_selections")
-       , ("A-K", "remove_selections")
+       , ("D", "remove_selections")
        , ("C", "copy_selection_on_next_line")
        , (",", "keep_primary_selection")
        , ("A-,", "remove_primary_selection")

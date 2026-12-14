@@ -166,7 +166,7 @@ splitMatches n buf sel = fromRanges (concat parts) prim
             [Range from (prevPos buf (rangeStart m)) Nothing | from < rangeStart m]
               <> pieces (nextPos buf (rangeEnd m)) ms
 
--- | Helix @K@ (keep) and @A-K@ (remove): the ranges whose text has a match,
+-- | @K@ (keep) and @D@ (remove; Helix's @A-K@): the ranges whose text has a match,
 -- or those without one. 'Nothing' when none are left.
 keepMatching :: Bool -> Needle -> Buffer -> Selection -> Maybe Selection
 keepMatching keep n buf sel = fromRanges kept prim

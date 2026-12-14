@@ -120,7 +120,7 @@ data SelectKind
   | -- | Split the selection on them (@S@).
     SplitOn
   | -- | Keep the ranges with a match ('True', @K@), or those without
-    -- ('False', @A-K@). A leading @!@ in the pattern turns one into the other.
+    -- ('False', @D@). A leading @!@ in the pattern turns one into the other.
     KeepWith !Bool
   deriving stock (Eq, Show)
 

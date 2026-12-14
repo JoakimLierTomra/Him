@@ -40,7 +40,7 @@ actions =
   , simple "select_matches" GSelection "Select the matches of a pattern (a regex) inside the selection (s)" (startSelect SelectInside)
   , simple "split_selection" GSelection "Split the selection on the matches of a pattern (S)" (startSelect SplitOn)
   , simple "keep_selections" GSelection "Keep the ranges that match a pattern (K; a leading ! keeps those that don't)" (startSelect (KeepWith True))
-  , simple "remove_selections" GSelection "Remove the ranges that match a pattern (A-K)" (startSelect (KeepWith False))
+  , simple "remove_selections" GSelection "Remove the ranges that match a pattern (D; a leading ! removes those that don't)" (startSelect (KeepWith False))
   , simple "clear_search_highlight" GSearch "Stop highlighting the matches of the last search (:noh)" clearSearchHighlight
   , action "search_text" GSearch "Search forward for the given text" (text "pattern") $ \pattern -> do
       setSearchRegister pattern
@@ -110,7 +110,7 @@ executeSearch dir origin typed = do
       showSearchHighlight
       jumping (jump dir needle origin)
 
--- | Enter on the @s@ / @S@ / @K@ / @A-K@ prompt.
+-- | Enter on the @s@ / @S@ / @K@ / @D@ prompt.
 executeSelect :: SelectKind -> Selection -> Text -> EditorM ()
 executeSelect kind origin typed = do
   modify' (\e -> e {edPreviewPending = False})
@@ -123,7 +123,7 @@ executeSelect kind origin typed = do
       Nothing -> failWith ((if kind == SelectInside then "no matches: " else "no selections left: ") <> typed)
       Just sel -> setSelection sel
 
--- | @K !pattern@ removes, @A-K !pattern@ keeps.
+-- | @K !pattern@ removes, @D !pattern@ keeps.
 negated :: SelectKind -> Text -> (SelectKind, Text)
 negated (KeepWith keep) t
   | Just rest <- T.stripPrefix "!" t = (KeepWith (not keep), rest)
