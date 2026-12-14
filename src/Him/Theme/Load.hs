@@ -5,12 +5,9 @@
 module Him.Theme.Load
   ( loadTheme
   , loadThemeFrom
-  , themeNames
-  , themeNamesIn
   ) where
 
 import Control.Exception (IOException, try)
-import Data.List (nub, sort)
 import Data.Maybe (isNothing)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
@@ -20,8 +17,8 @@ import Him.Embedded (embeddedThemes)
 import Him.Paths (themeDirs)
 import Him.Render.Theme (Theme, defaultTheme, fromScopes)
 import Him.Theme
-import System.Directory (doesFileExist, listDirectory)
-import System.FilePath (dropExtension, takeExtension, (</>))
+import System.Directory (doesFileExist)
+import System.FilePath ((</>))
 
 -- | A theme by name, with warnings about what in it was skipped.
 loadTheme :: Bool -> Text -> IO (Either Text (Theme, [Text]))
@@ -72,13 +69,3 @@ loadThemeFrom dirs trueColor name = do
         []
           | from <= length dirs, Just src <- Map.lookup n embeddedThemes -> Just (length dirs, "built-in theme " <> n, pure (Right src))
           | otherwise -> Nothing
-
--- | Every theme there is, for completion.
-themeNames :: IO [Text]
-themeNames = themeNamesIn =<< themeDirs
-
--- | 'themeNames' with the directories given.
-themeNamesIn :: [FilePath] -> IO [Text]
-themeNamesIn dirs = do
-  names <- concat <$> traverse (\d -> either (const []) id <$> try @IOException (listDirectory d)) dirs
-  pure (sort (nub ("default" : Map.keys embeddedThemes <> [T.pack (dropExtension f) | f <- names, takeExtension f == ".toml"])))

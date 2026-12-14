@@ -23,6 +23,7 @@ import Test.Indent
 import Test.Grep
 import Test.Editing
 import Test.SyntaxTree
+import Test.Layers
 
 main :: IO ()
 main = do
@@ -54,6 +55,7 @@ main = do
   fileWatch <- fileWatchTests
   align <- alignTests
   syntaxTree <- syntaxTreeTests
+  layers <- layerTests
   runTests
     [ group "Him.Key" keyTests
     , group "Him.Terminal.Input.decodeKeys" decodeTests
@@ -118,4 +120,5 @@ main = do
     , group "rebinding keys to actions" rebinding
     , group "buffers" bufferIO
     , group "Him.File (from disk)" loading
+    , group "module layers (ADR ui-layering)" layers
     ]

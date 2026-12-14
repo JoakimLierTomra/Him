@@ -5,13 +5,20 @@ module Him.Paths
   , ownRuntimeDirs
   , himRuntimeDir
   , themeDirs
+  , themeNames
+  , themeNamesIn
   , stateDir
   ) where
 
 import Control.Exception (IOException, try)
-import System.Directory (getHomeDirectory)
+import Data.List (nub, sort)
+import Data.Map.Strict qualified as Map
+import Data.Text (Text)
+import Data.Text qualified as T
+import Him.Embedded (embeddedThemes)
+import System.Directory (getHomeDirectory, listDirectory)
 import System.Environment (lookupEnv)
-import System.FilePath (takeDirectory, (</>))
+import System.FilePath (dropExtension, takeDirectory, takeExtension, (</>))
 
 -- | Where the config file is: @$HIM_CONFIG@, @$XDG_CONFIG_HOME/him/config.toml@
 -- or @~/.config/him/config.toml@.
@@ -59,3 +66,14 @@ themeDirs = do
   config <- configPath
   runtime <- ownRuntimeDirs
   pure ((takeDirectory config </> "themes") : map (</> "themes") runtime)
+
+-- | Every theme there is (the built-in @default@, Helix's built into him,
+-- and the files in 'themeDirs'), for completion.
+themeNames :: IO [Text]
+themeNames = themeNamesIn =<< themeDirs
+
+-- | 'themeNames' with the directories given.
+themeNamesIn :: [FilePath] -> IO [Text]
+themeNamesIn dirs = do
+  names <- concat <$> traverse (\d -> either (const []) id <$> try @IOException (listDirectory d)) dirs
+  pure (sort (nub ("default" : Map.keys embeddedThemes <> [T.pack (dropExtension f) | f <- names, takeExtension f == ".toml"])))

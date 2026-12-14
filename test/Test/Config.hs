@@ -29,7 +29,8 @@ import Him.Event (Event (..))
 import Him.Ex (ExCommand (..))
 import System.Directory (createDirectoryIfMissing, getTemporaryDirectory)
 import Him.Embedded (embeddedThemes)
-import Him.Theme.Load (loadThemeFrom, themeNamesIn)
+import Him.Paths (themeNamesIn)
+import Him.Theme.Load (loadThemeFrom)
 import Him.Options
 import Him.Picker
 import Him.Effect (Effect (..))
