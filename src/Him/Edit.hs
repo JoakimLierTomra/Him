@@ -21,9 +21,10 @@ module Him.Edit
   , editLines
   , selectedLines
   , joinLines
+  , incrementNumber
   ) where
 
-import Data.Char (isSpace)
+import Data.Char (isAlphaNum, isDigit, isSpace)
 import Data.IntMap.Strict qualified as IntMap
 import Data.IntSet qualified as IntSet
 import Data.Maybe (fromMaybe)
@@ -259,3 +260,30 @@ joinLines selectSpaces b0 sel0
           , [Pos l k | not (T.null sep)] <> map move sps
           )
     blank c = c == ' ' || c == '\t'
+-- | @C-a@ / @C-x@: add to the number under the cursor, or the next one on
+-- its line, and select the result. Leading zeros keep the width.
+incrementNumber :: Integer -> Edit
+incrementNumber delta b r = case [n | n@(s, e, _) <- numbers, e > c || (s <= c && c < e)] of
+  (s, e, t) : _ ->
+    let value = read (T.unpack (T.dropWhile (== '-') t)) * (if "-" `T.isPrefixOf` t then -1 else 1) + delta
+        digits = T.length (T.dropWhile (== '-') t)
+        padded = if digits > 1 && T.isPrefixOf "0" (T.dropWhile (== '-') t) then T.justifyRight digits '0' (T.pack (show (abs value))) else T.pack (show (abs value))
+        new = (if value < 0 then "-" else "") <> padded
+        b' = fst (insertText (Pos l s) new (deleteRange (Pos l s) (Pos l e) b))
+     in (b', Range (Pos l s) (Pos l (s + T.length new - 1)) Nothing)
+  [] -> (b, r)
+  where
+    Pos l c = rangeHead r
+    line = lineAt l b
+    -- Every number on the line: start, end (exclusive), text. A minus
+    -- belongs to it unless a word comes right before.
+    numbers = go 0 (T.unpack line)
+    go _ [] = []
+    go i s@(x : rest)
+      | isDigit x =
+          let (ds, rest') = span isDigit s
+              negative = i > 0 && T.index line (i - 1) == '-' && (i < 2 || not (isAlphaNum (T.index line (i - 2))))
+              start = if negative then i - 1 else i
+           in (start, i + length ds, T.pack (['-' | negative] <> ds)) : go (i + length ds) rest'
+      | otherwise = go (i + 1) rest
+

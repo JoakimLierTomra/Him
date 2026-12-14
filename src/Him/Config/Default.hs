@@ -154,6 +154,8 @@ normalBindings =
        , ("pagedown", "page_down")
        , ("pageup", "page_up")
        , ("C-z", "suspend")
+       , ("C-a", "increment")
+       , ("C-x", "decrement")
        , (";", "collapse_selection")
        , ("%", "select_all")
        , ("s", "select_matches")

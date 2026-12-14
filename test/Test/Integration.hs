@@ -153,6 +153,7 @@ integrationTests = do
   selectEsc <- typeKeys "l % s a esc" (start "a b a")
   selectNone <- typeKeys "% s z z ret" (start "a b a")
   longWords <- mapM (uncurry textAfter) [("a.b c.d", "W d"), ("a.b c.d", "E d"), ("a.b c.d", "g l B d")]
+  increments <- mapM (uncurry textAfter) [("x 9 y", "C-a"), ("3", "5 C-x"), ("v007", "C-a"), ("a-1", "C-a"), ("-1", "C-a")]
   adjacentAppend <- typeKeys "% s a ret a backspace" (start "aab")
   adjacentInsert <- textAfter "aab" "% s a ret i backspace esc"
   adjacentType <- textAfter "aab" "% s a ret a X esc"
@@ -316,6 +317,7 @@ integrationTests = do
     , test "esc on the s prompt restores the selection" (assertEqual [Range (Pos 0 0) (Pos 0 5) Nothing] (ranges (docSelection (edDoc selectEsc))))
     , test "s without matches is reported" (assertEqual (Just (Status Error "no matches: zz")) (edStatus selectNone))
     , test "W E B move over WORDs (punctuation included)" (assertEqual ["c.d", " c.d", "a.b "] longWords)
+    , test "C-a and C-x add to and subtract from numbers" (assertEqual ["x 10 y", "-2", "v008", "a-2", "0"] increments)
     , test "backspace at adjacent cursors deletes both characters" $
         assertEqual ("b", [Range (Pos 0 0) (Pos 0 0) Nothing]) (B.toText (docBuffer (edDoc adjacentAppend)), ranges (docSelection (edDoc adjacentAppend)))
     , test "backspace at adjacent cursors, one at the start" (assertEqual "ab" adjacentInsert)

@@ -74,6 +74,8 @@ actions =
   , action "unindent" GEditing "Take one level (or <count>) of indentation off the selected lines" (optional "1" 1 (int "count")) $ \n ->
       docIndentation >>= \ind -> editSelection (unindentLines ind n)
   , simple "delete_char_backward" GEditing "Delete the character before the cursor" (edit deleteBackward)
+  , action "increment" GEditing "Add <count> (or 1) to the number under or after the cursor" count $ \n -> edit (incrementNumber (toInteger n))
+  , action "decrement" GEditing "Subtract <count> (or 1) from the number under or after the cursor" count $ \n -> edit (incrementNumber (negate (toInteger n)))
   , simple "delete_char_forward" GEditing "Delete the character under the cursor" (edit deleteForward)
   , simple "delete_selection" GEditing "Delete the selection (and yank it)" $ do
       yank =<< selectedRegister
@@ -91,6 +93,9 @@ actions =
   , simple "suspend" GMisc "Suspend the editor (fg in the shell brings it back)" (request Suspend)
   ]
 
+
+count :: ArgSpec Int
+count = max 1 <$> optional "1" 1 (int "count")
 -- | Undo or redo: swap the current state with one from the history.
 history :: T.Text -> (Snapshot -> History -> Maybe (Snapshot, History)) -> EditorM ()
 history nothingMsg step = do
