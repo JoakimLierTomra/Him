@@ -1,9 +1,5 @@
 -- | Text search over a buffer.
 --
--- Patterns are literal text. Like Helix's default "smart case", a pattern
--- without upper-case letters matches case-insensitively (ASCII letters).
--- The scan itself runs in C over whole blocks of lines at a time
--- ("Him.Buffer.findForwardFrom", "Him.Native").
 module Him.Search
   ( Direction (..)
   , Needle

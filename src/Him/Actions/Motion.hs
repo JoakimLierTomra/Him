@@ -40,6 +40,9 @@ actions =
   , repeated "move_next_word_start" GSelection "Select to the start of the next word" nextWordStart
   , repeated "move_prev_word_start" GSelection "Select back to the start of the previous word" prevWordStart
   , repeated "move_next_word_end" GSelection "Select to the end of the next word" nextWordEnd
+  , repeated "move_next_long_word_start" GSelection "Select to the start of the next WORD (words split only at blanks)" nextLongWordStart
+  , repeated "move_prev_long_word_start" GSelection "Select back to the start of the previous WORD" prevLongWordStart
+  , repeated "move_next_long_word_end" GSelection "Select to the end of the next WORD" nextLongWordEnd
   , action "select_line" GSelection "Select the whole lines (repeat to extend)" count $ \n ->
       replicateM_ n (reshape selectLine)
   , simple "extend_to_line_bounds" GSelection "Extend the selection to the whole lines it touches" (reshape extendToLineBounds)

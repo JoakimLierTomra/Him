@@ -152,6 +152,7 @@ integrationTests = do
   splitLines <- textAfter "ab\ncd" "% A-s d"
   selectEsc <- typeKeys "l % s a esc" (start "a b a")
   selectNone <- typeKeys "% s z z ret" (start "a b a")
+  longWords <- mapM (uncurry textAfter) [("a.b c.d", "W d"), ("a.b c.d", "E d"), ("a.b c.d", "g l B d")]
   adjacentAppend <- typeKeys "% s a ret a backspace" (start "aab")
   adjacentInsert <- textAfter "aab" "% s a ret i backspace esc"
   adjacentType <- textAfter "aab" "% s a ret a X esc"
@@ -314,6 +315,7 @@ integrationTests = do
     , test "A-s d deletes each line's text" (assertEqual "\n" splitLines)
     , test "esc on the s prompt restores the selection" (assertEqual [Range (Pos 0 0) (Pos 0 5) Nothing] (ranges (docSelection (edDoc selectEsc))))
     , test "s without matches is reported" (assertEqual (Just (Status Error "no matches: zz")) (edStatus selectNone))
+    , test "W E B move over WORDs (punctuation included)" (assertEqual ["c.d", " c.d", "a.b "] longWords)
     , test "backspace at adjacent cursors deletes both characters" $
         assertEqual ("b", [Range (Pos 0 0) (Pos 0 0) Nothing]) (B.toText (docBuffer (edDoc adjacentAppend)), ranges (docSelection (edDoc adjacentAppend)))
     , test "backspace at adjacent cursors, one at the start" (assertEqual "ab" adjacentInsert)

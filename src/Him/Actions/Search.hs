@@ -48,8 +48,6 @@ searchRegister = '/'
 setSearchRegister :: Text -> EditorM ()
 setSearchRegister t = setRegister searchRegister [t]
 
--- | Make the primary selection the search pattern (for @n@ / @N@) and
--- return it; a selection spanning lines is refused.
 searchSelection :: EditorM (Maybe Text)
 searchSelection = do
   d <- getDoc
@@ -83,7 +81,6 @@ executeSearch dir origin typed = do
       setSearchRegister pattern
       jumping (jump dir needle origin)
 
--- | Enter on the @s@ prompt.
 executeSelect :: Selection -> Text -> EditorM ()
 executeSelect origin typed = do
   modify' (\e -> e {edPreviewPending = False})

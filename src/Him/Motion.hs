@@ -18,6 +18,9 @@ module Him.Motion
   , nextWordStart
   , nextWordEnd
   , prevWordStart
+  , nextLongWordStart
+  , nextLongWordEnd
+  , prevLongWordStart
   , selectLine
   , extendToLineBounds
   , findChar
@@ -92,61 +95,80 @@ classAt b p = case charAt p b of
     | isAlphaNum c || c == '_' -> WordChar
     | otherwise -> Punct
 
+-- | Words (@w@) end where the class changes; WORDs (@W@) only at blanks.
+type Classify = Buffer -> Pos -> CharClass
+
+classAtLong :: Classify
+classAtLong b p = case classAt b p of
+  Punct -> WordChar
+  c -> c
+
 -- | If the head sits on the last character of a word (the next character is
 -- of a different class), a word motion starts from the next character.
 -- This is what makes repeated @w@ select successive words.
-stepOffBoundary :: (Buffer -> Pos -> Pos) -> Buffer -> Pos -> Pos
-stepOffBoundary step b p
-  | classAt b (step b p) /= classAt b p = step b p
+stepOffBoundary :: Classify -> (Buffer -> Pos -> Pos) -> Buffer -> Pos -> Pos
+stepOffBoundary cls step b p
+  | cls b (step b p) /= cls b p = step b p
   | otherwise = p
 
 -- | Advance while the /next/ position satisfies the predicate; returns the
 -- last position that did.
-extendWhile :: (Buffer -> Pos -> Pos) -> (CharClass -> Bool) -> Buffer -> Pos -> Pos
-extendWhile step ok b = go
+extendWhile :: Classify -> (Buffer -> Pos -> Pos) -> (CharClass -> Bool) -> Buffer -> Pos -> Pos
+extendWhile cls step ok b = go
   where
     go p
-      | p' /= p && ok (classAt b p') = go p'
+      | p' /= p && ok (cls b p') = go p'
       | otherwise = p
       where
         p' = step b p
 
 -- | Advance while the /current/ position satisfies the predicate; returns
 -- the first position that does not (or where movement stops).
-skipWhile :: (Buffer -> Pos -> Pos) -> (CharClass -> Bool) -> Buffer -> Pos -> Pos
-skipWhile step ok b = go
+skipWhile :: Classify -> (Buffer -> Pos -> Pos) -> (CharClass -> Bool) -> Buffer -> Pos -> Pos
+skipWhile cls step ok b = go
   where
     go p
-      | ok (classAt b p) && step b p /= p = go (step b p)
+      | ok (cls b p) && step b p /= p = go (step b p)
       | otherwise = p
 
 isGap :: CharClass -> Bool
 isGap c = c == Blank || c == LineEnd
 
 -- | @w@: select the next word and the blanks after it.
-nextWordStart :: Motion
-nextWordStart b r = Range start end Nothing
+nextWordStart, nextLongWordStart :: Motion
+nextWordStart = wordStartBy classAt
+nextLongWordStart = wordStartBy classAtLong
+
+wordStartBy :: Classify -> Motion
+wordStartBy cls b r = Range start end Nothing
   where
-    start = skipWhile nextPos (== LineEnd) b (stepOffBoundary nextPos b (rangeHead r))
-    cls = classAt b start
-    wordEnd = extendWhile nextPos (== cls) b start
-    end = extendWhile nextPos (== Blank) b wordEnd
+    start = skipWhile cls nextPos (== LineEnd) b (stepOffBoundary cls nextPos b (rangeHead r))
+    wordEnd = extendWhile cls nextPos (== cls b start) b start
+    end = extendWhile cls nextPos (== Blank) b wordEnd
 
 -- | @e@: select up to the end of the next word.
-nextWordEnd :: Motion
-nextWordEnd b r = Range start end Nothing
+nextWordEnd, nextLongWordEnd :: Motion
+nextWordEnd = wordEndBy classAt
+nextLongWordEnd = wordEndBy classAtLong
+
+wordEndBy :: Classify -> Motion
+wordEndBy cls b r = Range start end Nothing
   where
-    start = stepOffBoundary nextPos b (rangeHead r)
-    wordStart = skipWhile nextPos isGap b start
-    end = extendWhile nextPos (== classAt b wordStart) b wordStart
+    start = stepOffBoundary cls nextPos b (rangeHead r)
+    wordStart = skipWhile cls nextPos isGap b start
+    end = extendWhile cls nextPos (== cls b wordStart) b wordStart
 
 -- | @b@: select back to the start of the previous word.
-prevWordStart :: Motion
-prevWordStart b r = Range start end Nothing
+prevWordStart, prevLongWordStart :: Motion
+prevWordStart = prevWordStartBy classAt
+prevLongWordStart = prevWordStartBy classAtLong
+
+prevWordStartBy :: Classify -> Motion
+prevWordStartBy cls b r = Range start end Nothing
   where
-    start = stepOffBoundary prevPos b (rangeHead r)
-    wordLast = skipWhile prevPos isGap b start
-    end = extendWhile prevPos (== classAt b wordLast) b wordLast
+    start = stepOffBoundary cls prevPos b (rangeHead r)
+    wordLast = skipWhile cls prevPos isGap b start
+    end = extendWhile cls prevPos (== cls b wordLast) b wordLast
 
 -- | @x@: select the whole lines the range touches, including the last
 -- line's end. If the range already covers whole lines, extend it by one
