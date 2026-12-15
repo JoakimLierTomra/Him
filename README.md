@@ -28,11 +28,12 @@ stack test                   # run the test suite
 stack install                # build and install the built binary
 ```
 
-`him-gui` is the same editor in a window (SDL2, FreeType, fontconfig; it needs their
-`-dev` packages, e.g. `libsdl2-dev libfreetype-dev libfontconfig-dev`):
+`him-gui` is the same editor in a window (SDL3, FreeType, fontconfig; it needs their
+`-dev` packages, e.g. `libsdl3-dev libfreetype-dev libfontconfig-dev`):
 
 ```sh
-stack build --flag him:gui   # also builds him-gui
+stack build --flag him:gui                   # also builds him-gui
+stack build --flag him:gui --flag him:sdl2   # with SDL2 (libsdl2-dev), where there is no SDL3
 stack exec him-gui -- <files>
 ```
 

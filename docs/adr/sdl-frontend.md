@@ -11,7 +11,7 @@ features as the terminal.
 
 ## Decision
 
-- **A grid in a window, drawn in C.** `cbits/gui.c` opens an SDL2 window and draws
+- **A grid in a window, drawn in C.** `cbits/gui.c` opens an SDL window and draws
   each `Frame`'s cells with FreeType glyphs, fonts chosen through fontconfig. These are
   C libraries, used through the FFI, so no Haskell package is added. SDL_ttf is not
   used: FreeType and fontconfig are installed more often, and with them a cell's
@@ -35,6 +35,12 @@ features as the terminal.
 - **Behind a flag.** `stack build --flag him:gui` builds the `him-gui` executable
   (`app-gui/`, `gui/`); without the flag it is not buildable, so `him` never needs
   SDL. `Him.Main.himMainOn` gives it the same command line.
+- **SDL3, or SDL2.** `gui.c` is written for SDL3. With `--flag him:sdl2` it is built
+  with SDL2 (for systems without SDL3, such as Ubuntu 22.04): `cbits/sdl_compat.h`
+  maps SDL3's names to SDL2's, and wraps the calls that differ (`him_create_window`,
+  `him_save_bmp`, …). SDL3's key events give the key with Shift applied; `him_key`
+  takes it from the scancode without modifiers, so both give `Him.Frontend.SdlKeys`
+  the same key codes and modifier bits.
 - **Settings:** `[editor.gui]` `font` (a fontconfig pattern) and `font-size` (pixels).
   The loop hands each frame's options to the front end (`feSettings`), so `:set` and
   the zoom keys (`C-+` / `C-=`, `C--`, `C-0` back to the config's size) change the
@@ -44,8 +50,9 @@ features as the terminal.
 - **Testing without a display:** with `SDL_VIDEODRIVER=dummy`, `HIM_GUI_KEYS` types
   keys (config-file syntax) into the window, and at each `|` the window is saved as
   a BMP named by `HIM_GUI_SCREENSHOT` (`%d` counts them).
-  Typed text is sent to the SDL thread as a request, not as an `SDL_TEXTINPUT`
-  event: sdl2-compat (SDL2 on SDL3, as on Arch) cannot push text events and crashed.
+  Typed keys and text are sent to the SDL thread as requests, not as SDL key events:
+  each SDL makes those differently, and sdl2-compat (SDL2 on SDL3) cannot push text
+  events.
 
 ## Consequences
 
@@ -57,7 +64,7 @@ features as the terminal.
   terminal him-gui was started from, so the GUI wants `xclip`, `xsel` or `wl-copy`
   (`auto` picks them first); a personal build (`him --rebuild`) is a terminal him,
   so `him-gui` does not start it; plugins need their own `himMainOn` program.
-- The C side needs the SDL2, FreeType and fontconfig headers to build (the `-dev`
+- The C side needs the SDL3 (or SDL2), FreeType and fontconfig headers to build (the `-dev`
   packages).
 
 *Alternative:* a GUI in another process (Python with Tkinter) over a JSON pipe. Still

@@ -11,7 +11,7 @@ pkgdesc="A modal, selection-first text editor"
 arch=(x86_64 aarch64)
 url="https://github.com/joakimol/him"
 license=(BSD-3-Clause)
-makedepends=(git stack gcc sdl2 freetype2 fontconfig)
+makedepends=(git stack gcc sdl3 freetype2 fontconfig)
 options=(!debug !lto)
 source=("him::${HIM_GIT:-git+file://$(cd "$startdir/../.." && pwd)}")
 sha256sums=(SKIP)
@@ -22,7 +22,7 @@ pkgver() {
 }
 
 build() {
-  "$srcdir/him/packaging/build.sh" "$srcdir/him" "$srcdir/out"
+  HIM_SDL=sdl3 "$srcdir/him/packaging/build.sh" "$srcdir/him" "$srcdir/out"
 }
 
 package_him() {
@@ -35,7 +35,7 @@ package_him() {
 
 package_him-gui() {
   pkgdesc="A modal, selection-first text editor, in a window"
-  depends=("him=$pkgver-$pkgrel" glibc gmp sdl2 freetype2 fontconfig)
+  depends=("him=$pkgver-$pkgrel" glibc gmp sdl3 freetype2 fontconfig)
   optdepends=('ttf-dejavu: the default font')
   "$srcdir/him/packaging/stage.sh" "$srcdir/him" "$srcdir/out" him-gui "$pkgdir"
   install -Dm644 "$srcdir/him/LICENSE" "$pkgdir/usr/share/licenses/him-gui/LICENSE"

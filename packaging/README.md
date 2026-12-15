@@ -10,17 +10,20 @@ Scripts that build him as distribution packages. Each one builds the committed
   KDE) and file managers' "Open with" list it. It depends on `him`.
 
 Building needs stack, git, a C compiler, the network (stack fetches GHC; the
-grammars are fetched from their repositories) and SDL2, FreeType and fontconfig.
+grammars are fetched from their repositories) and SDL3 (or SDL2), FreeType and
+fontconfig.
 
 | Variable | Meaning |
 |---|---|
 | `HIM_GRAMMARS` | The grammars to build: `all` (the default, about 300; slow the first time), `none`, or names (`"haskell rust python"`). One that fails to fetch or build is left out. |
+| `HIM_SDL` | `sdl3` or `sdl2`: the SDL him-gui is built with. By default SDL3 if `pkg-config` finds it, else SDL2; the `.deb` depends on the one used. Arch uses SDL3. |
 | `HIM_GIT` | Arch only: the source, default this checkout (`git+https://github.com/joakimol/him.git` for upstream). |
 
 ## Debian and Ubuntu
 
 ```sh
-sudo apt install haskell-stack git gcc libsdl2-dev libfreetype-dev libfontconfig-dev
+sudo apt install haskell-stack git gcc libsdl3-dev libfreetype-dev libfontconfig-dev
+# Ubuntu before 25.04 and Debian before 13 have no SDL3: libsdl2-dev instead
 packaging/debian/build-deb.sh
 sudo apt install ./packaging/out/him_*.deb ./packaging/out/him-gui_*.deb
 ```

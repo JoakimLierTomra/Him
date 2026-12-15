@@ -11,10 +11,13 @@
  * and tinted with the cell's colour. Rows that changed are painted into a
  * canvas texture; the screen is the canvas plus the cursor.
  *
+ * It is written for SDL3; sdl_compat.h builds it with SDL2 instead
+ * (--flag him:sdl2).
+ *
  * Images (ADR images) are decoded with stb_image and drawn over the cells
  * marked as theirs, so popups over an image still cover it. */
 
-#include <SDL.h>
+#include "sdl_compat.h"
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_SYNTHESIS_H
@@ -49,7 +52,7 @@ enum { UL_NONE, UL_LINE, UL_CURL, UL_DOUBLE, UL_DOTTED, UL_DASHED };
 enum { EV_STOPPED = 0, EV_KEYDOWN = 1, EV_TEXT = 2, EV_RESIZE = 3, EV_CLOSE = 4 };
 
 /* Requests to the SDL thread, as SDL user events. */
-enum { REQ_PRESENT, REQ_MINIMIZE, REQ_STOP, REQ_SHOT, REQ_FONT, REQ_TEXT };
+enum { REQ_PRESENT, REQ_MINIMIZE, REQ_STOP, REQ_SHOT, REQ_FONT, REQ_TEXT, REQ_KEY };
 
 static char error_text[512];
 
@@ -58,8 +61,8 @@ static char error_text[512];
 typedef struct { int32_t kind, a, b; } Event;
 static Event *queue;
 static int q_head, q_len, q_cap;
-static SDL_mutex *q_lock;
-static SDL_cond *q_ready;
+static SDL_Mutex *q_lock;
+static SDL_Condition *q_ready;
 static int stopped;
 
 static void post(int32_t kind, int32_t a, int32_t b) {
@@ -72,14 +75,14 @@ static void post(int32_t kind, int32_t a, int32_t b) {
     queue = more, q_cap = cap, q_head = 0;
   }
   queue[(q_head + q_len++) % q_cap] = (Event){kind, a, b};
-  SDL_CondSignal(q_ready);
+  SDL_SignalCondition(q_ready);
   SDL_UnlockMutex(q_lock);
 }
 
 /* Blocks until there is an event; EV_STOPPED once the window is gone. */
 int him_gui_next_event(int32_t *out) {
   SDL_LockMutex(q_lock);
-  while (q_len == 0 && !stopped) SDL_CondWait(q_ready, q_lock);
+  while (q_len == 0 && !stopped) SDL_WaitCondition(q_ready, q_lock);
   Event e = {EV_STOPPED, 0, 0};
   if (q_len > 0) e = queue[q_head], q_head = (q_head + 1) % q_cap, q_len--;
   SDL_UnlockMutex(q_lock);
@@ -332,16 +335,12 @@ static Picture *picture(const char *path) {
   int w, h, channels;
   unsigned char *px = stbi_load(path, &w, &h, &channels, 4);
   if (!px) return p;
-  SDL_RendererInfo info;
-  int max = 4096;
-  if (SDL_GetRendererInfo(renderer, &info) == 0 && info.max_texture_width > 0)
-    max = info.max_texture_width < info.max_texture_height ? info.max_texture_width : info.max_texture_height;
-  px = shrink_to(px, &w, &h, max);
+  px = shrink_to(px, &w, &h, him_max_texture_size(renderer));
   p->tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h);
   if (p->tex) {
     SDL_UpdateTexture(p->tex, NULL, px, w * 4);
     SDL_SetTextureBlendMode(p->tex, SDL_BLENDMODE_BLEND);
-    SDL_SetTextureScaleMode(p->tex, SDL_ScaleModeLinear);
+    SDL_SetTextureScaleMode(p->tex, SDL_SCALEMODE_LINEAR);
     p->w = w, p->h = h;
   }
   stbi_image_free(px);
@@ -360,7 +359,7 @@ static SDL_Window *window;
 static SDL_Texture *canvas;
 static int px_w, px_h;      /* the drawable size in pixels */
 static int rows, cols;      /* the grid that fits */
-static SDL_mutex *frame_lock;
+static SDL_Mutex *frame_lock;
 
 /* What the editor handed over last (under frame_lock), and what is painted. */
 typedef struct {
@@ -381,8 +380,8 @@ static void set_color(uint32_t rgb) {
 
 static void fill(int x, int y, int w, int h, uint32_t rgb) {
   set_color(rgb);
-  SDL_Rect r = {x, y, w, h};
-  SDL_RenderFillRect(renderer, &r);
+  SDL_FRect r = {x, y, w, h};
+  him_fill_rect(renderer, &r);
 }
 
 static void draw_glyph(uint32_t ch, int style, int x, int y, uint32_t rgb) {
@@ -390,8 +389,8 @@ static void draw_glyph(uint32_t ch, int style, int x, int y, uint32_t rgb) {
   Glyph *g = glyph(ch, style);
   if (!g->tex) return;
   SDL_SetTextureColorMod(g->tex, (rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff);
-  SDL_Rect dst = {x + g->left, y + ascent - g->top, g->w, g->h};
-  SDL_RenderCopy(renderer, g->tex, NULL, &dst);
+  SDL_FRect dst = {x + g->left, y + ascent - g->top, g->w, g->h};
+  SDL_RenderTexture(renderer, g->tex, NULL, &dst);
 }
 
 static void draw_underline(int kind, int x, int y, uint32_t rgb) {
@@ -399,22 +398,22 @@ static void draw_underline(int kind, int x, int y, uint32_t rgb) {
   if (base >= y + cell_h) base = y + cell_h - 1;
   set_color(rgb);
   switch (kind) {
-  case UL_LINE: SDL_RenderDrawLine(renderer, x, base, x + cell_w - 1, base); break;
+  case UL_LINE: SDL_RenderLine(renderer, x, base, x + cell_w - 1, base); break;
   case UL_DOUBLE:
-    SDL_RenderDrawLine(renderer, x, base - 1, x + cell_w - 1, base - 1);
-    SDL_RenderDrawLine(renderer, x, base + 1, x + cell_w - 1, base + 1);
+    SDL_RenderLine(renderer, x, base - 1, x + cell_w - 1, base - 1);
+    SDL_RenderLine(renderer, x, base + 1, x + cell_w - 1, base + 1);
     break;
   case UL_DOTTED:
-    for (int i = x - x % 2; i < x + cell_w; i += 2) if (i >= x) SDL_RenderDrawPoint(renderer, i, base);
+    for (int i = x - x % 2; i < x + cell_w; i += 2) if (i >= x) SDL_RenderPoint(renderer, i, base);
     break;
   case UL_DASHED:
-    for (int i = x; i < x + cell_w; i++) if (i % 6 < 4) SDL_RenderDrawPoint(renderer, i, base);
+    for (int i = x; i < x + cell_w; i++) if (i % 6 < 4) SDL_RenderPoint(renderer, i, base);
     break;
   case UL_CURL:
     for (int i = x; i < x + cell_w; i++) {
       int phase = i % 8, dy = phase < 4 ? phase - 2 : 6 - phase;
-      SDL_RenderDrawPoint(renderer, i, base + dy / 2);
-      SDL_RenderDrawPoint(renderer, i, base + dy / 2 - 1);
+      SDL_RenderPoint(renderer, i, base + dy / 2);
+      SDL_RenderPoint(renderer, i, base + dy / 2 - 1);
     }
     break;
   }
@@ -447,7 +446,7 @@ static void paint_images(int r) {
     if ((double)ah / pic->h < s) s = (double)ah / pic->h;
     if (s > 1) s = 1;
     int dw = (int)(pic->w * s + 0.5), dh = (int)(pic->h * s + 0.5);
-    SDL_Rect shown_at = {p->col * cell_w + (aw - dw) / 2, p->row * cell_h + (ah - dh) / 2, dw, dh};
+    SDL_FRect shown_at = {p->col * cell_w + (aw - dw) / 2, p->row * cell_h + (ah - dh) / 2, dw, dh};
     for (int c = p->col; c < p->col + p->width && c < shown.cols;) {
       if (!image_at(r, c)) {
         c++;
@@ -456,12 +455,12 @@ static void paint_images(int r) {
       int end = c;
       while (end < p->col + p->width && end < shown.cols && image_at(r, end)) end++;
       SDL_Rect clip = {c * cell_w, r * cell_h, (end - c) * cell_w, cell_h};
-      SDL_RenderSetClipRect(renderer, &clip);
-      SDL_RenderCopy(renderer, pic->tex, NULL, &shown_at);
+      SDL_SetRenderClipRect(renderer, &clip);
+      SDL_RenderTexture(renderer, pic->tex, NULL, &shown_at);
       c = end;
     }
   }
-  SDL_RenderSetClipRect(renderer, NULL);
+  SDL_SetRenderClipRect(renderer, NULL);
 }
 
 /* Backgrounds first, then text: a wide or italic glyph may reach into the
@@ -480,7 +479,7 @@ static void paint_row(int r) {
     if (ul) draw_underline(ul, x, y, cell[3]);
     if (flags & F_STRIKE) {
       set_color(cell[1]);
-      SDL_RenderDrawLine(renderer, x, y + ascent * 2 / 3, x + cell_w - 1, y + ascent * 2 / 3);
+      SDL_RenderLine(renderer, x, y + ascent * 2 / 3, x + cell_w - 1, y + ascent * 2 / 3);
     }
   }
 }
@@ -502,7 +501,7 @@ static void draw_cursor(void) {
 
 static void ensure_canvas(void) {
   int w, h;
-  SDL_GetRendererOutputSize(renderer, &w, &h);
+  SDL_GetRenderOutputSize(renderer, &w, &h);
   if (canvas && w == px_w && h == px_h) return;
   if (canvas) SDL_DestroyTexture(canvas);
   px_w = w > 0 ? w : 1, px_h = h > 0 ? h : 1;
@@ -528,7 +527,7 @@ static void show_canvas(void) {
   SDL_SetRenderTarget(renderer, NULL);
   set_color(shown.bg);
   SDL_RenderClear(renderer);
-  SDL_RenderCopy(renderer, canvas, NULL, NULL);
+  SDL_RenderTexture(renderer, canvas, NULL, NULL);
   draw_cursor();
 }
 
@@ -579,14 +578,17 @@ static void present(void) {
   SDL_RenderPresent(renderer);
 }
 
-static void request(int code, void *data) {
+static void request2(int code, void *data1, void *data2) {
   SDL_Event e;
   SDL_zero(e);
-  e.type = SDL_USEREVENT;
+  e.type = SDL_EVENT_USER;
   e.user.code = code;
-  e.user.data1 = data;
+  e.user.data1 = data1;
+  e.user.data2 = data2;
   SDL_PushEvent(&e);
 }
+
+static void request(int code, void *data) { request2(code, data, NULL); }
 
 /* Whether the images handed over are these (rects: row, col, height,
  * width of each; paths: one after another, each ending in a NUL). */
@@ -682,42 +684,32 @@ static void change_font(const FontRequest *f) {
 
 /* ---- testing: screenshots and injected keys ---- */
 
-static SDL_sem *shot_done;
+static SDL_Semaphore *shot_done;
 static int shot_result;
 
 static void screenshot(const char *path) {
-  SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, px_w, px_h, 32, SDL_PIXELFORMAT_ARGB8888);
-  shot_result = -1;
   show_canvas();
-  if (s && SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch) == 0)
-    shot_result = SDL_SaveBMP(s, path);
-  if (s) SDL_FreeSurface(s);
+  shot_result = him_save_bmp(renderer, px_w, px_h, path);
 }
 
 /* Save what the window shows as a BMP file; waits until it is written. */
 int him_gui_screenshot(const char *path) {
   request(REQ_SHOT, strdup(path));
-  SDL_SemWait(shot_done);
+  SDL_WaitSemaphore(shot_done);
   return shot_result;
 }
 
-void him_gui_inject_key(int sym, int mod) {
-  SDL_Event e;
-  SDL_zero(e);
-  e.type = SDL_KEYDOWN;
-  e.key.keysym.sym = sym;
-  e.key.keysym.mod = (Uint16)mod;
-  SDL_PushEvent(&e);
-}
+/* Injected keys and text are requests, not SDL key events: those are made
+ * differently by each SDL (and sdl2-compat cannot push text events). As
+ * requests they keep their order. */
+void him_gui_inject_key(int sym, int mod) { request2(REQ_KEY, (void *)(intptr_t)sym, (void *)(intptr_t)mod); }
 
-/* As a request, not an SDL_TEXTINPUT: sdl2-compat (SDL2 on SDL3) cannot push
- * those, and the request keeps its place among the injected keys. */
 void him_gui_inject_text(const char *utf8) { request(REQ_TEXT, strdup(utf8)); }
 
 /* ---- the SDL thread ---- */
 
 static SDL_Thread *thread;
-static SDL_sem *started;
+static SDL_Semaphore *started;
 static int start_result;
 
 static void post_text(const char *s) {
@@ -738,48 +730,38 @@ static void post_text(const char *s) {
 
 static int run(void *unused) {
   (void)unused;
-  if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+  if (!him_init_video()) {
     snprintf(error_text, sizeof error_text, "SDL: %s", SDL_GetError());
     goto failed;
   }
   if (load_fonts() != 0) goto failed;
-  window = SDL_CreateWindow("him", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 100 * cell_w, 32 * cell_h,
-                            SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+  window = him_create_window("him", 100 * cell_w, 32 * cell_h);
   if (!window) {
     snprintf(error_text, sizeof error_text, "SDL window: %s", SDL_GetError());
     goto failed;
   }
-  renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE);
-  if (!renderer) renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+  renderer = him_create_renderer(window);
   if (!renderer) {
     snprintf(error_text, sizeof error_text, "SDL renderer: %s", SDL_GetError());
     goto failed;
   }
-  SDL_StartTextInput();
+  him_start_text_input(window);
   measure(0);
-  SDL_SemPost(started);
+  SDL_SignalSemaphore(started);
 
   SDL_Event e;
   int running = 1;
   while (running && SDL_WaitEvent(&e)) {
     switch (e.type) {
-    case SDL_QUIT: post(EV_CLOSE, 0, 0); break;
-    case SDL_KEYDOWN: post(EV_KEYDOWN, e.key.keysym.sym, e.key.keysym.mod); break;
-    case SDL_TEXTINPUT: post_text(e.text.text); break;
-    case SDL_WINDOWEVENT:
-      if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) measure(1);
-      /* Until the editor sends a frame of the new size, show the old one. */
-      if ((e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || e.window.event == SDL_WINDOWEVENT_EXPOSED) && handed.cells) {
-        shown.rows = shown.cols = 0; /* the canvas may be gone: paint all */
-        present();
-      }
-      break;
-    case SDL_RENDER_TARGETS_RESET:
-    case SDL_RENDER_DEVICE_RESET:
+    case SDL_EVENT_QUIT: post(EV_CLOSE, 0, 0); break;
+    case SDL_EVENT_KEY_DOWN: post(EV_KEYDOWN, him_key(&e), him_key_mod(&e)); break;
+    case SDL_EVENT_TEXT_INPUT: post_text(e.text.text); break;
+    case SDL_EVENT_RENDER_TARGETS_RESET:
+    case SDL_EVENT_RENDER_DEVICE_RESET:
       shown.rows = shown.cols = 0;
       present();
       break;
-    case SDL_USEREVENT:
+    case SDL_EVENT_USER:
       switch (e.user.code) {
       case REQ_PRESENT: present(); break;
       case REQ_MINIMIZE: SDL_MinimizeWindow(window); break;
@@ -790,15 +772,25 @@ static int run(void *unused) {
       case REQ_SHOT:
         screenshot(e.user.data1);
         free(e.user.data1);
-        SDL_SemPost(shot_done);
+        SDL_SignalSemaphore(shot_done);
         break;
       case REQ_TEXT:
         post_text(e.user.data1);
         free(e.user.data1);
         break;
+      case REQ_KEY: post(EV_KEYDOWN, (int32_t)(intptr_t)e.user.data1, (int32_t)(intptr_t)e.user.data2); break;
       case REQ_STOP: running = 0; break;
       }
       break;
+    default: {
+      int resized = him_window_resized(&e);
+      if (resized) measure(1);
+      /* Until the editor sends a frame of the new size, show the old one. */
+      if ((resized || him_window_exposed(&e)) && handed.cells) {
+        shown.rows = shown.cols = 0; /* the canvas may be gone: paint all */
+        present();
+      }
+    }
     }
   }
   SDL_DestroyRenderer(renderer);
@@ -806,13 +798,13 @@ static int run(void *unused) {
   SDL_Quit();
   SDL_LockMutex(q_lock);
   stopped = 1;
-  SDL_CondBroadcast(q_ready);
+  SDL_BroadcastCondition(q_ready);
   SDL_UnlockMutex(q_lock);
   return 0;
 
 failed:
   start_result = -1;
-  SDL_SemPost(started);
+  SDL_SignalSemaphore(started);
   return 0;
 }
 
@@ -821,7 +813,7 @@ int him_gui_start(const char *font, int px) {
   snprintf(font_pattern, sizeof font_pattern, "%s", font);
   font_px = px;
   q_lock = SDL_CreateMutex();
-  q_ready = SDL_CreateCond();
+  q_ready = SDL_CreateCondition();
   frame_lock = SDL_CreateMutex();
   started = SDL_CreateSemaphore(0);
   shot_done = SDL_CreateSemaphore(0);
@@ -830,7 +822,7 @@ int him_gui_start(const char *font, int px) {
     snprintf(error_text, sizeof error_text, "SDL thread: %s", SDL_GetError());
     return -1;
   }
-  SDL_SemWait(started);
+  SDL_WaitSemaphore(started);
   if (start_result != 0) SDL_WaitThread(thread, NULL);
   return start_result;
 }

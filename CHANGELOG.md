@@ -8,6 +8,7 @@ and this project adheres to the
 
 ## Unreleased
 
+- `him-gui` is built with SDL3; `--flag him:sdl2` builds it with SDL2 where there is no SDL3. The packages use SDL3 where the system has it (ADR sdl-frontend).
 - `him-gui`: typing text with `HIM_GUI_KEYS` no longer crashes on sdl2-compat (SDL3).
 - **Packages:** `packaging/debian/build-deb.sh` and `packaging/arch/PKGBUILD` build `him` and `him-gui` packages with the tree-sitter grammars (`HIM_GRAMMARS` picks them) and desktop entries. him also loads grammars from `/usr/lib/him/runtime` (ADR packaging).
 - **`him-gui` font zoom:** `C-+` / `C-=` and `C--` make the font bigger and smaller (with a count), `C-0` sets it back to the config's; `:set gui.font-size` takes effect at once (ADR sdl-frontend).

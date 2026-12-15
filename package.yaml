@@ -78,7 +78,11 @@ library:
 
 flags:
   gui:
-    description: Build him-gui, the SDL front end (needs sdl2, freetype2 and fontconfig)
+    description: Build him-gui, the SDL front end (needs sdl3, freetype2 and fontconfig)
+    default: false
+    manual: true
+  sdl2:
+    description: Build him-gui with SDL2 instead of SDL3
     default: false
     manual: true
 
@@ -122,11 +126,18 @@ executables:
         cc-options:
         - -O2
         pkg-config-dependencies:
-        - sdl2
         - freetype2
         - fontconfig
       else:
         buildable: false
+    - condition: flag(gui) && flag(sdl2)
+      cc-options:
+      - -DHIM_SDL2
+      pkg-config-dependencies:
+      - sdl2
+    - condition: flag(gui) && !flag(sdl2)
+      pkg-config-dependencies:
+      - sdl3
 
 tests:
   him-test:
