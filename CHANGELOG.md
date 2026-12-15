@@ -8,6 +8,7 @@ and this project adheres to the
 
 ## Unreleased
 
+- `him-gui`: typing text with `HIM_GUI_KEYS` no longer crashes on sdl2-compat (SDL3).
 - **`him-gui` font zoom:** `C-+` / `C-=` and `C--` make the font bigger and smaller (with a count), `C-0` sets it back to the config's; `:set gui.font-size` takes effect at once (ADR sdl-frontend).
 - **Images:** image files (PNG, JPEG, GIF, BMP, TGA, PSD, PNM) open as read-only documents; `him-gui` draws the picture, scaled down to fit, under any popups; the terminal shows the format and size (ADR images).
 - **`him-gui`:** the editor in a window, with the terminal's features (SDL2 and FreeType through the FFI; no new Haskell packages). Build it with `stack build --flag him:gui`; set its font with `[editor.gui]` `font` and `font-size`. Its close button quits as `:qa` does (ADR sdl-frontend).

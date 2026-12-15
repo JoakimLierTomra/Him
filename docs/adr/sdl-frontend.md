@@ -44,6 +44,8 @@ features as the terminal.
 - **Testing without a display:** with `SDL_VIDEODRIVER=dummy`, `HIM_GUI_KEYS` types
   keys (config-file syntax) into the window, and at each `|` the window is saved as
   a BMP named by `HIM_GUI_SCREENSHOT` (`%d` counts them).
+  Typed text is sent to the SDL thread as a request, not as an `SDL_TEXTINPUT`
+  event: sdl2-compat (SDL2 on SDL3, as on Arch) cannot push text events and crashed.
 
 ## Consequences
 

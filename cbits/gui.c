@@ -49,7 +49,7 @@ enum { UL_NONE, UL_LINE, UL_CURL, UL_DOUBLE, UL_DOTTED, UL_DASHED };
 enum { EV_STOPPED = 0, EV_KEYDOWN = 1, EV_TEXT = 2, EV_RESIZE = 3, EV_CLOSE = 4 };
 
 /* Requests to the SDL thread, as SDL user events. */
-enum { REQ_PRESENT, REQ_MINIMIZE, REQ_STOP, REQ_SHOT, REQ_FONT };
+enum { REQ_PRESENT, REQ_MINIMIZE, REQ_STOP, REQ_SHOT, REQ_FONT, REQ_TEXT };
 
 static char error_text[512];
 
@@ -710,13 +710,9 @@ void him_gui_inject_key(int sym, int mod) {
   SDL_PushEvent(&e);
 }
 
-void him_gui_inject_text(const char *utf8) {
-  SDL_Event e;
-  SDL_zero(e);
-  e.type = SDL_TEXTINPUT;
-  strncpy(e.text.text, utf8, sizeof e.text.text - 1);
-  SDL_PushEvent(&e);
-}
+/* As a request, not an SDL_TEXTINPUT: sdl2-compat (SDL2 on SDL3) cannot push
+ * those, and the request keeps its place among the injected keys. */
+void him_gui_inject_text(const char *utf8) { request(REQ_TEXT, strdup(utf8)); }
 
 /* ---- the SDL thread ---- */
 
@@ -795,6 +791,10 @@ static int run(void *unused) {
         screenshot(e.user.data1);
         free(e.user.data1);
         SDL_SemPost(shot_done);
+        break;
+      case REQ_TEXT:
+        post_text(e.user.data1);
+        free(e.user.data1);
         break;
       case REQ_STOP: running = 0; break;
       }
