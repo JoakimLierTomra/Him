@@ -415,6 +415,9 @@ clipboard, picker actions, the jumplist and global search.
   The first live run worked as far as Claude Code is concerned (it used only him's
   tools); the faults it found were him's and are fixed ([ADR claude-code-provider](adr/claude-code-provider.md)). `dev/fake-claude`
   checks the flow without a model.
+- **Next:** `docs/ROADMAP.md` (2026-12-16) plans the remaining Helix/Vim gaps
+  (`:123`, `_`, `A-C`, `g a`, `:sort`, shell pipes, undo tree, mouse, word completion…)
+  and where him could stand out (personal builds, sessions, `%sh{}`, macro previews).
 - **Ideas, roughly by value:**
   0. Plugin API follow-ups (`docs/PLUGIN-API.md`): `him --update`, and a real run of a
      personal build (needs the network).
