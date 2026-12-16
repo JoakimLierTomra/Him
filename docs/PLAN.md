@@ -403,7 +403,8 @@ clipboard, picker actions, the jumplist and global search.
   clangd when installed, tree-sitter when grammars are built, REPLs with `cat`, and the
   chat with a scripted provider.
 - **Benchmarks:** `docs/BENCHMARK.md` holds only the latest run: `4e7df7b`, 2026-10-09
-  (idle machine, `him` and `him-lite`, plain text and an IDE-like setup). Open items:
+  (idle machine, `him` and `him-lite`, plain text and an IDE-like setup). `make bench-report`
+  reruns both setups and regenerates the tables. Open items:
   the first paint of a large plain file (Helix 24 vs him 32 ms), per-key latency
   against Vim (0.5 vs 1.2 ms), per-key allocation (about 23 KB, against 15 KB before
   the jumplist; plugin events are about 4 KB of it), and parsing large diagnostic

@@ -1,4 +1,4 @@
-.PHONY: build run test bench watch ghci fmt lint clean
+.PHONY: build run test bench bench-report watch ghci fmt lint clean
 
 HS_DIRS := src app test
 
@@ -15,6 +15,11 @@ test:
 # Compare against vim and helix (see docs/BENCHMARK.md). Usage: make bench ARGS="--runs 3"
 bench: build
 	python3 bench/bench.py $(ARGS)
+
+# Rerun the published benchmarks (plain + code) and rewrite docs/BENCHMARK.md's Results.
+# Usage: make bench-report ARGS="--runs 3"
+bench-report:
+	python3 bench/report.py $(ARGS)
 
 # Rebuild on every save (fast, unoptimised).
 watch:
