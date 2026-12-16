@@ -314,7 +314,7 @@ rebindTests = do
             row n = [(piLabel i, piDetail i) | i <- rows, piTarget i `elem` [PickAction n True, PickAction n False]]
          in assertEqual
               [ [("goto_line <line>", "g 3 (3) Go to a line (counting from 1)")]
-              , [("insert_newline", "insert: ret Insert a line break")]
+              , [("insert_newline", "insert: ret Insert a line break, indented as the syntax says (else as the line)")]
               ]
               [squeeze (row "goto_line"), squeeze (row "insert_newline")]
     , test "picker details stay in one column while filtering" $

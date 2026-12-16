@@ -4,7 +4,8 @@
   from the local cargo registry (no download). It is compiled through
   `cbits/ts_runtime.c`, which sets the feature macros for that unit only.
   `cbits/ts_shim.c` runs one query over a byte range and returns every capture in one
-  array.
+  array, and gathers the nodes around a span or an indent position in one call
+  ([ADR syntax-tree](syntax-tree.md)).
 - **Provider:** `Him.Syntax.TreeSitter` dlopens `grammars/NAME.so` and reads the
   language's `highlights.scm` (built into him, see [ADR grammar-setup](grammar-setup.md)). It resolves `; inherits:` in place, and evaluates
   `#eq?`, `#match?`, `#any-of?` (and negations, plus `#lua-match?`) in Haskell.

@@ -32,6 +32,11 @@ stack install                # build and install the built binary
 
 - **Editing, Helix-style.** Select, then act. Multiple selections; `f t`, counts,
   pages. Match mode: `m i w`, `m a (`, `m s"`, `m r ( [`, `m d (`, `m m`.
+- **By syntax**, with tree-sitter: `A-o` / `A-i` grow and shrink the selection to the
+  syntax nodes around it, `A-n` / `A-p` go to sibling nodes; `m i f` / `m a t` select
+  inside a function or around a type (`a` arguments, `C` comments, `T` tests, `e`
+  entries), `m n f` / `m p f` go to the next or previous one; new lines are indented
+  by the language's indent query.
 - **Repeat, macros, regexes.** `.` repeats the last change; `Q` records a macro and
   `q` replays it. Searches and `s` take regexes; `S` splits on one, `K` / `D` keep /
   remove matching selections, and the matches are highlighted. `W B E` move by WORDs,
@@ -122,8 +127,8 @@ docs/               PLAN.md (decisions, status), adr/, TUTORIAL.md, BENCHMARK.md
 ## Credits
 
 - **[Helix](https://helix-editor.com)** ([github.com/helix-editor/helix](https://github.com/helix-editor/helix)):
-  him's editing model follows Helix's, and him reads Helix themes. The highlight
-  queries in `runtime/queries/` and the grammar list in `runtime/grammars.toml` are
+  him's editing model follows Helix's, and him reads Helix themes. The highlight, text
+  object and indent queries in `runtime/queries/` and the grammar list in `runtime/grammars.toml` are
   the Helix project's work, copied from its repository under the Mozilla Public
   License 2.0 (`runtime/queries/LICENSE`, `runtime/README.md`). Thank you to everyone
   who wrote and maintains them.

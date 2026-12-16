@@ -25,6 +25,7 @@ import Him.Key (showKey, showKeys)
 import Him.Keymap (children, lookupPrefix)
 import Him.Mode (Mode (..))
 import Him.TextObject (objectKeys, pairKeys)
+import Him.SyntaxSelect (syntaxObjects)
 
 refreshInfo :: Config -> Editor -> Editor
 refreshInfo config ed = ed {edInfo = box}
@@ -89,8 +90,10 @@ exInfo table ed
 -- have none.
 awaitInfo :: Await -> Maybe InfoBox
 awaitInfo = \case
-  AwaitObject True -> box "select inside" objectKeys
-  AwaitObject False -> box "select around" objectKeys
+  AwaitObject True -> box "select inside" (objectKeys <> syntaxKeys)
+  AwaitObject False -> box "select around" (objectKeys <> syntaxKeys)
+  AwaitGotoObject True -> box "select the next" syntaxKeys
+  AwaitGotoObject False -> box "select the previous" syntaxKeys
   AwaitSurround -> box "surround with" (pairKeys <> [other])
   AwaitDeleteSurround -> box "delete the pair" (closest : pairKeys <> [other])
   AwaitReplaceSurround -> box "replace the pair" (closest : pairKeys <> [other])
@@ -101,6 +104,7 @@ awaitInfo = \case
   AwaitInsertRegister -> Nothing
   where
     closest = ('m', "the closest pair")
+    syntaxKeys = [(k, what) | (k, _, what) <- syntaxObjects]
     other = ('…', "any other character, on both sides")
     box title keys = Just (InfoBox title [(T.singleton k, doc) | (k, doc) <- keys] BottomRight Nothing False)
 

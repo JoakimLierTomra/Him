@@ -80,12 +80,16 @@ applySyntaxResult = \case
   SyntaxStarted doc started -> modify' $ modifyDocument doc $ \d ->
     let si = docSyntax d
      in d {docSyntax = si {siStatus = maybe SyntaxNone SyntaxActive started, siPending = False, siVersion = -1}}
-  Highlighted doc version from to spans -> modify' $ modifyDocument doc $ \d ->
+  Highlighted doc version from to spans tree -> modify' $ modifyDocument doc $ \d ->
     let si = docSyntax d
+        newer = case (tree, siTree si) of
+          (Just t, Just old) | stVersion old >= stVersion t -> siTree si
+          (Just _, _) -> tree
+          (Nothing, _) -> siTree si
      in d
           { docSyntax =
               if version >= siVersion si
-                then si {siSpans = spans, siVersion = version, siFrom = from, siTo = to, siPending = False}
-                else si {siPending = False}
+                then si {siSpans = spans, siVersion = version, siFrom = from, siTo = to, siPending = False, siTree = newer}
+                else si {siPending = False, siTree = newer}
           }
   _ -> pure ()

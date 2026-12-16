@@ -106,6 +106,10 @@ data Document = Document
   , docFileNoticed :: !(Maybe (Maybe FileStamp))
   -- ^ A change on disk already reported (and not loaded), so it is
   -- reported once.
+  , docExpansions :: !(Maybe (Selection, [Selection]))
+  -- ^ After @A-o@ (expand to the syntax node around): the selection it
+  -- made, and the ones it was made from, latest first, for @A-i@ to go
+  -- back through.
   }
   deriving stock (Eq, Show)
 
@@ -130,6 +134,7 @@ newDocument path buf =
     , docIndent = noHint
     , docFileStamp = Nothing
     , docFileNoticed = Nothing
+    , docExpansions = Nothing
     }
 
 displayName :: Document -> Text

@@ -3,6 +3,7 @@ module Him.Actions.Edit
   ( actions
   , exCommands
   , insertChar
+  , newLine
   ) where
 
 import Control.Applicative ((<|>))
@@ -21,6 +22,8 @@ import Him.Edit
 import Him.Indent (indentLines, indentUnit, unindentLines)
 import Him.Language (Language (..), detectLanguage, languages)
 import Him.Actions.Register (selectedRegister, yank)
+import Him.Actions.SyntaxTree (newLineIndent, treeForIndent)
+import Control.Monad.IO.Class (liftIO)
 import Him.History (History, Snapshot (..), redo, undo)
 import Him.Editor (Await (..), Editor (..))
 import Him.Mode (Mode (..))
@@ -46,11 +49,11 @@ actions =
   , simple "insert_at_line_end" GModes "Insert at the end of the line" $ do
       modifySelection (\d r -> let l = posLine (rangeHead r) in point (Pos l (Buffer.lineLength l (docBuffer d))))
       setMode Insert
-  , simple "open_below" GEditing "Open a new line below and insert" $ do
-      edit (openLine Below)
+  , simple "open_below" GEditing "Open a new line below and insert (indented as the syntax says, else as the line)" $ do
+      openIndented Below
       setMode Insert
-  , simple "open_above" GEditing "Open a new line above and insert" $ do
-      edit (openLine Above)
+  , simple "open_above" GEditing "Open a new line above and insert (indented as the syntax says, else as the line)" $ do
+      openIndented Above
       setMode Insert
   , simple "replace" GEditing "Replace each selected character with the next key" $
       modify' (\e -> e {edAwait = Just AwaitReplaceChar})
@@ -70,7 +73,7 @@ actions =
       editSelection (joinLines True)
   , simple "select_mode" GModes "Toggle select (extend) mode" $
       gets edMode >>= \m -> setMode (if m == Select then Normal else Select)
-  , simple "insert_newline" GEditing "Insert a line break" (edit insertNewline)
+  , simple "insert_newline" GEditing "Insert a line break, indented as the syntax says (else as the line)" newLine
   , simple "insert_tab" GEditing "Insert one level of indentation: the file's (a tab, or spaces), else as tab-width and expand-tab say" $
       edit . insertAtHead . indentUnit =<< docIndentation
   , action "indent" GEditing "Indent the selected lines by one level (or <count>)" (optional "1" 1 (int "count")) $ \n ->
@@ -157,6 +160,31 @@ comments toggle = do
   case docPath d >>= \p -> detectLanguage languages p (Buffer.lineAt 0 (docBuffer d)) of
     Nothing -> failWith "no language known for this buffer, so no comment syntax"
     Just l -> maybe (failWith ("no such comments in " <> langName l)) editSelection (toggle l)
+
+-- | The indentation the syntax tree gives a new line started at each
+-- range's position (ADR syntax-tree); 'Nothing' for a range without a
+-- position or when there is no tree or indent query.
+syntaxIndents :: (Buffer.Buffer -> Range -> Maybe Pos) -> EditorM [Maybe T.Text]
+syntaxIndents at = do
+  d <- getDoc
+  ind <- docIndentation
+  tree <- treeForIndent
+  let b = docBuffer d
+  liftIO $ traverse (\r -> maybe (pure Nothing) (\(t, p) -> newLineIndent t ind b p) ((,) <$> tree <*> at b r)) (ranges (docSelection d))
+
+-- | @ret@ in insert mode.
+newLine :: EditorM ()
+newLine = do
+  indents <- syntaxIndents (\_ r -> Just (rangeHead r))
+  pairs <- autoPairsOn
+  unit <- indentUnit <$> docIndentation
+  editEach (\i -> insertNewlineWith (if pairs then Just unit else Nothing) (indents !! i))
+
+-- | @o@ / @O@.
+openIndented :: LineDirection -> EditorM ()
+openIndented dir = do
+  indents <- syntaxIndents (openLineAt dir)
+  editEach (\i -> openLineWith dir (indents !! i))
 
 insertChar :: Char -> EditorM ()
 insertChar c = autoPairsOn >>= \on -> edit (if on then insertPaired c else insertAtHead (T.singleton c))

@@ -35,7 +35,7 @@ import Him.Mode (Mode (..))
 import Him.Picker (fuzzyScore)
 import Him.Position (Pos (..))
 import Him.Lsp.Edit
-import Him.Edit (insertNewline)
+import Him.Actions.Edit (newLine)
 import Him.Selection (Range (..), mapRanges, point, primary, rangeHead)
 import Him.Actions.Lsp.Core
 
@@ -139,7 +139,7 @@ acceptCompletion =
     Just c -> do
       modify' (\e -> e {edCompletion = Nothing})
       case drop (fromMaybe (length (cmShown c)) (cmSelected c)) (cmShown c) of
-        [] -> edit insertNewline
+        [] -> newLine
         item : _ -> do
           ed <- get
           replaceTyped c (ciInsert item)

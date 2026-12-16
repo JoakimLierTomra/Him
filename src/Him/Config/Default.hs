@@ -44,6 +44,7 @@ import Him.Actions.Jump qualified as Jump
 import Him.Actions.Search qualified as Search
 import Him.Actions.Window qualified as Window
 import Him.Actions.Match qualified as Match
+import Him.Actions.SyntaxTree qualified as SyntaxTree
 import Him.Actions.Repl qualified as Repl
 import Him.Actions.Chat qualified as Chat
 import Him.Chat (ChatProvider)
@@ -86,6 +87,7 @@ coreActions =
     <> Directory.actions
     <> Window.actions
     <> Match.actions
+    <> SyntaxTree.actions
 
 -- | The actions with these plugins on (of all these).
 actionsWith :: [Plugin] -> [Plugin] -> [Action]
@@ -234,6 +236,18 @@ normalBindings =
        , ("m d", "surround_delete")
        , ("m i", "select_textobject_inner")
        , ("m a", "select_textobject_around")
+       , ("m n", "goto_next_textobject")
+       , ("m p", "goto_prev_textobject")
+       , ("A-o", "expand_selection")
+       , ("A-up", "expand_selection")
+       , ("A-i", "shrink_selection")
+       , ("A-down", "shrink_selection")
+       , ("A-n", "select_next_sibling")
+       , ("A-right", "select_next_sibling")
+       , ("A-p", "select_prev_sibling")
+       , ("A-left", "select_prev_sibling")
+       , ("A-a", "select_all_siblings")
+       , ("A-I", "select_all_children")
        , ("I", "insert_at_line_start")
        , ("A", "insert_at_line_end")
        , ("o", "open_below")

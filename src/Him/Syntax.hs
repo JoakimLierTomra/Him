@@ -13,6 +13,9 @@ module Him.Syntax
   , LineSpan (..)
   , SyntaxInfo (..)
   , SyntaxStatus (..)
+  , SyntaxTree (..)
+  , SyntaxNode (..)
+  , SyntaxIndent (..)
   , noSyntax
   , startSyntax
   , flatten
@@ -24,6 +27,7 @@ import Data.List (sortOn)
 import Data.Text (Text)
 import Him.Buffer (Buffer)
 import Him.Language (Language)
+import Him.Position (Pos)
 import Him.Syntax.Span
 
 -- | Something that can highlight some languages.
@@ -41,8 +45,61 @@ data SyntaxSession = SyntaxSession
   -- known (empty: start over, e.g. after an undo).
   , ssHighlight :: Int -> Int -> IO (IntMap [LineSpan])
   -- ^ Spans for lines @[from, to]@, per line, sorted and not overlapping.
+  , ssTree :: IO (Maybe SyntaxTree)
+  -- ^ The structure of the last version given, for selecting by syntax
+  -- (a provider that does not parse has none).
   , ssClose :: IO ()
   }
+
+-- | The syntax tree of one version of a document (ADR syntax-tree). The
+-- editor asks it directly, on its own thread: a copy that the provider's
+-- session does not touch again. Positions are the buffer's (line,
+-- character); an end position is exclusive.
+data SyntaxTree = SyntaxTree
+  { stVersion :: !Int
+  -- ^ The document version it was parsed from.
+  , stAround :: Pos -> Pos -> IO [SyntaxNode]
+  -- ^ The named nodes containing the text between two positions: the
+  -- smallest first, then the ones around it up to the whole file.
+  , stObjects :: Text -> Pos -> Pos -> IO [(Pos, Pos)]
+  -- ^ The text objects of a kind (@function.around@, @class.inside@…, as
+  -- the language's text object query names them) that touch the text
+  -- between two positions, sorted by where they start.
+  , stIndents :: !Bool
+  -- ^ Whether the language has an indent query ('stIndent').
+  , stIndent :: Int -> Pos -> Bool -> IO (Maybe SyntaxIndent)
+  -- ^ The indentation the language's indent query gives the line at a
+  -- position (the first character on it), or (with 'True') a new line
+  -- started there, with the text after the position moved onto it; tabs
+  -- are as wide as the number given. 'Nothing' without an indent query.
+  , stReparse :: Int -> Buffer -> IO SyntaxTree
+  -- ^ The tree of another version of the text, parsed now.
+  }
+
+-- | Trees compare by version (the same version parses to the same tree).
+instance Eq SyntaxTree where
+  a == b = stVersion a == stVersion b
+
+instance Show SyntaxTree where
+  show t = "<syntax tree of version " <> show (stVersion t) <> ">"
+
+-- | What 'stIndent' says about a line.
+data SyntaxIndent
+  = -- | This many levels (it can be less than none).
+    IndentLevels !Int
+  | -- | Keep the indentation of the line the position is on: it is inside
+    -- something whose whitespace is its content (a string, a comment).
+    IndentAsIs
+  deriving stock (Eq, Show)
+
+-- | A node of a 'SyntaxTree': where it starts and ends (exclusive), and
+-- where its named children do.
+data SyntaxNode = SyntaxNode
+  { snFrom :: !Pos
+  , snTo :: !Pos
+  , snChildren :: ![(Pos, Pos)]
+  }
+  deriving stock (Eq, Show)
 
 -- | An edit, for providers that can update incrementally: the text between
 -- the two positions (line, column) was replaced by the new text.
@@ -75,11 +132,13 @@ data SyntaxInfo = SyntaxInfo
   -- ^ The lines the spans cover.
   , siPending :: !Bool
   -- ^ A highlight job is running.
+  , siTree :: !(Maybe SyntaxTree)
+  -- ^ The latest syntax tree (it may be for an older version).
   }
   deriving stock (Eq, Show)
 
 noSyntax :: SyntaxInfo
-noSyntax = SyntaxInfo SyntaxUnknown Nothing IntMap.empty (-1) 0 (-1) False
+noSyntax = SyntaxInfo SyntaxUnknown Nothing IntMap.empty (-1) 0 (-1) False Nothing
 
 -- | Try the providers in order.
 startSyntax :: [SyntaxProvider] -> Language -> IO (Maybe (Text, SyntaxSession))

@@ -6,6 +6,9 @@ module Him.Edit
   , applyEdits
   , insertAtHead
   , insertNewline
+  , insertNewlineWith
+  , openLineWith
+  , openLineAt
   , deleteBackward
   , deleteForward
   , deleteSelection
@@ -81,6 +84,44 @@ insertAtHead t b r = let (b', p) = insertText (rangeHead r) t b in (b', point p)
 -- | Split the line at the head, keeping the current line's indentation.
 insertNewline :: Edit
 insertNewline b r = insertAtHead ("\n" <> indentOf (posLine (rangeHead r)) b) b r
+
+-- | Split the line at the head; the new line gets the indentation given
+-- (else the current line's). With a level of indentation to add, between
+-- an opening bracket and its closer the closer goes onto a line of its
+-- own below, and the cursor onto a line between them, a level further in
+-- (as Helix does).
+insertNewlineWith :: Maybe Text -> Maybe Text -> Edit
+insertNewlineWith pairLevel given b r = case pairLevel of
+  Just unit | between ->
+    let (b1, p) = insertText h ("\n" <> indent <> unit) b
+        (b2, _) = insertText p ("\n" <> indent) b1
+     in (b2, point p)
+  _ -> insertAtHead ("\n" <> indent) b r
+  where
+    h = rangeHead r
+    indent = fromMaybe (indentOf (posLine h) b) given
+    between = case (if posCol h > 0 then charAt (Pos (posLine h) (posCol h - 1)) b else Nothing, charAt h b) of
+      (Just o, Just c) -> (o, c) `elem` [('(', ')'), ('[', ']'), ('{', '}')]
+      _ -> False
+
+-- | Where a new line for 'openLine' starts, as a line break typed there:
+-- the end of the range's last line (below), or of the line before its
+-- first (above; 'Nothing' on the first line).
+openLineAt :: LineDirection -> Buffer -> Range -> Maybe Pos
+openLineAt Below b r = let l = posLine (rangeEnd r) in Just (Pos l (lineLength l b))
+openLineAt Above b r = let l = posLine (rangeStart r) in if l > 0 then Just (Pos (l - 1) (lineLength (l - 1) b)) else Nothing
+
+-- | 'openLine' with the new line's indentation given (else its
+-- neighbour's).
+openLineWith :: LineDirection -> Maybe Text -> Edit
+openLineWith Above given b r =
+  let l = posLine (rangeStart r)
+      indent = fromMaybe (indentOf l b) given
+      (b', _) = insertText (Pos l 0) (indent <> "\n") b
+   in (b', point (Pos l (T.length indent)))
+openLineWith Below given b r =
+  let l = posLine (rangeEnd r)
+   in insertNewlineWith Nothing given b (point (Pos l (lineLength l b)))
 
 indentOf :: Int -> Buffer -> Text
 indentOf l b = T.takeWhile (\c -> isSpace c && c /= '\n') (lineAt l b)

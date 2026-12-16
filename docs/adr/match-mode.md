@@ -19,6 +19,6 @@ gained constructors, and `Him.Actions.Match.awaitedMatchKey` handles them. While
 waits, the info box lists the keys it takes (`Him.Info.awaitInfo`, from
 `TextObject.objectKeys` / `pairKeys`). Surround
 edits go through `applyEdits` (each range's pair is next to it). Tree-sitter objects
-(`f`, `t`, `a` in Helix) are not done.
+(`f`, `t`, `a`, `C`, `T`, `e`) and `m n` / `m p` came later ([ADR syntax-tree](syntax-tree.md)).
 
 `I` and `A` arrived with it: insert after the line's indentation, and at its end.

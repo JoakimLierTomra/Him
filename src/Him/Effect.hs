@@ -19,6 +19,7 @@ import Data.Text (Text)
 import Data.IntMap.Strict (IntMap)
 import Him.Buffer (Buffer)
 import Him.Language (Language)
+import Him.Syntax (SyntaxTree)
 import Him.Syntax.Span (LineSpan)
 import Him.Diff (Hunk)
 import Him.Document (LineEnding)
@@ -168,8 +169,9 @@ data JobResult
   | GitWritten !Int !(Either Text ())
   | -- | Document id, and the provider now highlighting it (if any).
     SyntaxStarted !Int !(Maybe Text)
-  | -- | Document id, version, the lines covered, and their spans.
-    Highlighted !Int !Int !Int !Int !(IntMap [LineSpan])
+  | -- | Document id, version, the lines covered, their spans, and the
+    -- syntax tree of that version (if the provider parses).
+    Highlighted !Int !Int !Int !Int !(IntMap [LineSpan]) !(Maybe SyntaxTree)
   | -- | A server serves the document: id, server key, absolute path,
     -- language id, what the server can do.
     LspReady !Int !Text !FilePath !Text !ServerInfo

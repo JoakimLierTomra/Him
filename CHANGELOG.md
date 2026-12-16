@@ -8,6 +8,9 @@ and this project adheres to the
 
 ## Unreleased
 
+- **Selecting by syntax** (tree-sitter), as in Helix: `A-o` / `A-up` grows each selection to the syntax node around it and `A-i` / `A-down` shrinks it back; `A-n` / `A-p` (`A-right` / `A-left`) select the next / previous sibling node, `A-a` all siblings, `A-I` all children.
+- **Text objects by syntax:** `m i` / `m a` + `f` (function), `t` (type: class, struct…), `a` (argument), `C` (comment), `T` (test), `e` (entry); `m n` / `m p` + the same key select the next / previous one (also `goto_next_function` and the like, to bind). They use Helix's `textobjects.scm`, now built in.
+- **Indentation by syntax:** `ret`, `o` and `O` indent the new line as the language's `indents.scm` (Helix's, built in) says, relative to the line above; Python lines after a block header are indented and lines after `return` dedented. `ret` between brackets puts the closer on its own line.
 - `&` aligns the selections in columns, as in Helix: spaces go in before each selection until the heads line up (the first selection of each line in one column, the second in the next).
 - **Files changed on disk:** him notices when a formatter, `git` or another program changes an open file (it looks once a second). A buffer without unsaved changes is loaded again (`auto-reload`, on by default; `u` undoes it); a modified one is kept and the change is reported. `:w` no longer overwrites a file changed on disk since it was read: `:w!` (or `:wq!`) does, `:reload!` takes the file's version.
 - **Bracketed paste:** text pasted into the terminal arrives as one paste, not as typing, so auto-pairs and auto-indent no longer mangle it. In insert mode it goes in at each cursor as it is; in normal and select mode before each selection (and becomes the selection), as in Helix; on the `:` line and in a picker as one line.

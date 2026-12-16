@@ -177,6 +177,8 @@ data Await
   | AwaitReplaceSurround
   | AwaitReplaceSurroundWith !Char
   | AwaitObject !Bool
+  | -- | @m n@ / @m p@: the syntax object to go to (next?).
+    AwaitGotoObject !Bool
   | -- | The character @r@ replaces each selected one with.
     AwaitReplaceChar
   | -- | The register for the next command (@\"@), or to insert (@C-r@ in

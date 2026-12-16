@@ -2,8 +2,9 @@
 
 - **The interface:** the editor knows only `Him.Syntax`. A `SyntaxProvider` has
   `spStart :: Language -> IO (Maybe SyntaxSession)`, and a session has `ssUpdate`
-  (version, buffer, edits if known), `ssHighlight` (spans for a range of lines) and
-  `ssClose`.
+  (version, buffer, edits if known), `ssHighlight` (spans for a range of lines),
+  `ssTree` (the parse, for selecting and indenting by syntax, [ADR syntax-tree](syntax-tree.md); a provider that does
+  not parse has none) and `ssClose`.
 - **Spans:** spans are per line, carrying dotted scope names
   (`keyword.control.import`), which both tree-sitter captures and TextMate scopes use.
   The theme resolves a scope by its longest known prefix (`scopeStyle`).

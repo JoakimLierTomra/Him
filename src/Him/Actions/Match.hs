@@ -1,7 +1,8 @@
 -- | Match mode (@m@, ADR match-mode), as in Helix: @m m@ goes to the matching
 -- bracket; @m s@ / @m r@ / @m d@ add, replace and delete the pair around
 -- each selection; @m i@ / @m a@ select inside / around a text object
--- ("Him.TextObject"). The commands that need a character wait for the
+-- ("Him.TextObject", or the syntax tree's, "Him.Actions.SyntaxTree"); @m n@
+-- / @m p@ select the next / previous syntax object. The commands that need a character wait for the
 -- next key ('awaitedMatchKey').
 module Him.Actions.Match
   ( actions
@@ -20,6 +21,7 @@ import Him.EditorM
 import Him.Position (Pos (..))
 import Him.Selection
 import Him.TextObject
+import Him.Actions.SyntaxTree (gotoSyntaxObject, selectSyntaxObject)
 
 actions :: [Action]
 actions =
@@ -28,8 +30,8 @@ actions =
   , simple "surround_add" GEditing "Surround each selection with a pair (the next key: ( [ { < or a quote…)" (await AwaitSurround)
   , simple "surround_delete" GEditing "Delete the pair around each selection (the next key names it; m: the closest)" (await AwaitDeleteSurround)
   , simple "surround_replace" GEditing "Replace the pair around each selection (the next two keys: old, new)" (await AwaitReplaceSurround)
-  , simple "select_textobject_inner" GSelection "Select inside a text object (next key: w W p m ( [ { < \" ' `)" (await (AwaitObject True))
-  , simple "select_textobject_around" GSelection "Select around a text object (next key: w W p m ( [ { < \" ' `)" (await (AwaitObject False))
+  , simple "select_textobject_inner" GSelection "Select inside a text object (next key: w W p m ( [ { < \" ' `, or by syntax: f t a C T e)" (await (AwaitObject True))
+  , simple "select_textobject_around" GSelection "Select around a text object (next key: w W p m ( [ { < \" ' `, or by syntax: f t a C T e)" (await (AwaitObject False))
   ]
 
 await :: Await -> EditorM ()
@@ -42,8 +44,12 @@ awaitedMatchKey waiting ch = case waiting of
   AwaitDeleteSurround -> edit (deleteSurround ch)
   AwaitReplaceSurround -> await (AwaitReplaceSurroundWith ch)
   AwaitReplaceSurroundWith old -> edit (replaceSurround old (pairFor ch))
-  AwaitObject inside -> modifyDoc $ \d ->
-    d {docSelection = mapRanges (\r -> fromMaybe r (textObject inside ch (docBuffer d) (rangeHead r))) (docSelection d)}
+  AwaitObject inside ->
+    selectSyntaxObject inside ch >>= \case
+      True -> pure ()
+      False -> modifyDoc $ \d ->
+        d {docSelection = mapRanges (\r -> fromMaybe r (textObject inside ch (docBuffer d) (rangeHead r))) (docSelection d)}
+  AwaitGotoObject forward -> gotoSyntaxObject forward ch
   AwaitFind {} -> pure ()
   AwaitReplaceChar -> pure ()
   AwaitRegister -> pure ()

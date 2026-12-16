@@ -399,6 +399,7 @@ runJob rt = \case
         ssUpdate s version buffer []
         spans <- ssHighlight s from to
         _ <- evaluate (IntMap.size spans)
-        post (EvJob (Highlighted doc version from to spans))
+        tree <- ssTree s
+        post (EvJob (Highlighted doc version from to spans tree))
   where
     post = rtPost rt

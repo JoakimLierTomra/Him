@@ -103,6 +103,7 @@ there are no numbers, so branches that add decisions do not conflict.
 - [no-test-framework](adr/no-test-framework.md): No test framework
 - [indentation](adr/indentation.md): One level of indentation per document: project, text, language, settings
 - [prompt-input](adr/prompt-input.md): Prompts edit at a cursor, remember what was typed, and list completions as you type
+- [syntax-tree](adr/syntax-tree.md): The editor asks the syntax tree directly: selecting by syntax, text objects, indentation from `indents.scm`
 - [files-changed-on-disk](adr/files-changed-on-disk.md): Files changed on disk are noticed by polling their stamps; `:w` does not overwrite them
 
 ## 4. Module map
@@ -120,6 +121,7 @@ Pure modules are marked *(pure)*.
 | `Him.Position`, `Him.Selection` | Positions; Helix selections: ranges with anchor and head, a primary *(pure)*. |
 | `Him.Motion`, `Him.Edit`, `Him.Comment`, `Him.Indent`, `Him.EditorConfig` | Motions and edits applied to every range; comments; indentation ([ADR indentation](adr/indentation.md)) ([ADR bottom-up-multi-range-edits](adr/bottom-up-multi-range-edits.md)) *(pure; `Him.EditorConfig` reads the files)*. |
 | `Him.TextObject` | Match mode's objects (`m i w`, `m a (`), the pair around a position, the matching bracket ([ADR match-mode](adr/match-mode.md)) *(pure)*. |
+| `Him.SyntaxSelect` | Selecting by syntax: expand, shrink, siblings, children, text objects from the tree's answers ([ADR syntax-tree](adr/syntax-tree.md)) *(pure)*. |
 | `Him.Search`, `Him.Regex` | Literal search with smart case and wrap-around; the regex subset used by highlight queries ([ADR regex-engine](adr/regex-engine.md)) *(pure)*. |
 | `Him.Grep` | The global search: the lines of a text (or a file) that contain a needle ([ADR global-search](adr/global-search.md)). |
 | `Him.Jumplist` | Helix's jumplist: push, back, forward, remove, and moving positions through a change ([ADR jumplist](adr/jumplist.md)) *(pure)*. |
@@ -140,7 +142,7 @@ Pure modules are marked *(pure)*.
 | `Him.Mode`, `Him.Key`, `Him.Keymap`, `Him.KeyHints` | Modes and keymap layers (directory, completion, REPL, chat); keys; keymap tries; which keys run an action, for texts that name keys ([ADR key-hints](adr/key-hints.md)) *(the last pure)*. |
 | `Him.EditorM` | The monad actions run in and its helpers (`edit`, `motion`, `request`, `info`). |
 | `Him.Action`, `Him.Invocation` | Named actions with typed parameters; invocations as text ([ADR actions](adr/actions.md)). |
-| `Him.Actions.*` | The actions: `Motion`, `Edit`, `Search`, `Match`, `File` (`:` commands for files, buffers, quitting), `CommandLine`, `Picker`, `Directory`, `Window`, `Syntax`, `Jump` (the jumplist and `jumping`), `Register` (registers and the clipboard); the plugins `Git`, `Lsp` (+ `Lsp.Core`, `.Navigation`, `.Edits`, `.Completion`), `Repl`, `Chat`. |
+| `Him.Actions.*` | The actions: `Motion`, `Edit`, `Search`, `Match`, `SyntaxTree` (selecting and indenting by syntax), `File` (`:` commands for files, buffers, quitting), `CommandLine`, `Picker`, `Directory`, `Window`, `Syntax`, `Jump` (the jumplist and `jumping`), `Register` (registers and the clipboard); the plugins `Git`, `Lsp` (+ `Lsp.Core`, `.Navigation`, `.Edits`, `.Completion`), `Repl`, `Chat`. |
 | `Him.Plugin` (+ `.Types`, `.Host`, `.Internal`), `Him.PluginState`, `Him.Contrib` (+ `.WordCount`, `.RecentFiles`, `.Magit`, `.Tetris`) | The public plugin API, plugins' state, the contrib collection ([ADR plugin-api](adr/plugin-api.md), [ADR plugin-canvas](adr/plugin-canvas.md)). |
 | `Him.PluginUI`, `Him.PluginEvent`, `Him.Spawn` | What plugins show (segments, signs, annotations, highlights, a buffer's keymap, a canvas); events found by comparing with what was seen, and routed ones (process output, timers, canvas keys); plugin processes ([ADR plugin-building-blocks](adr/plugin-building-blocks.md), [ADR plugin-canvas](adr/plugin-canvas.md)) *(the first two pure)*. |
 | `Him.Main`, `Him.Rebuild` | The program as `himMain [Plugin]`; `him --rebuild` and starting a personal build ([ADR personal-builds](adr/personal-builds.md)). |
@@ -164,7 +166,7 @@ Pure modules are marked *(pure)*.
 
 | Module | Responsibility |
 |---|---|
-| `Him.Syntax`, `Him.Syntax.Span`, `Him.Syntax.TreeSitter`, `Him.Language`, `Him.GrammarList`, `Him.GrammarBuild`, `Him.Embedded` (+ `.TH`) + `cbits/ts_*.c`, `cbits/tree-sitter`, `runtime/` | Highlighting: the provider interface ([ADR syntax-providers](adr/syntax-providers.md)), tree-sitter ([ADR tree-sitter](adr/tree-sitter.md)), languages; the grammar list, `him --grammar` (fetch, build) and the built-in queries ([ADR grammar-setup](adr/grammar-setup.md)). |
+| `Him.Syntax`, `Him.Syntax.Span`, `Him.Syntax.TreeSitter` (highlighting, and the tree the editor asks, [ADR syntax-tree](adr/syntax-tree.md)), `Him.Language`, `Him.GrammarList`, `Him.GrammarBuild`, `Him.Embedded` (+ `.TH`) + `cbits/ts_*.c`, `cbits/tree-sitter`, `runtime/` | Highlighting: the provider interface ([ADR syntax-providers](adr/syntax-providers.md)), tree-sitter ([ADR tree-sitter](adr/tree-sitter.md)), languages; the grammar list, `him --grammar` (fetch, build) and the built-in queries ([ADR grammar-setup](adr/grammar-setup.md)). |
 | `Him.Diff`, `Him.GitState`, `Him.Git` | Line diffs, a document's git state and signs *(pure)*; running git ([ADR git](adr/git.md)). |
 | `Him.Lsp.*` | The LSP client: protocol, state, sync, edits *(pure)*, server processes, the server table ([ADR lsp-client](adr/lsp-client.md)). |
 | `Him.Repl`, `Him.Repl.Process` | REPL config and state *(pure)*; the process ([ADR repl](adr/repl.md)). |
@@ -317,11 +319,11 @@ them in the editor.
 | Mode | Keys |
 |---|---|
 | Normal (moving) | counts (`5 j`); `h j k l`, arrows, `home`/`end`; `w b e` (words), `W B E` (WORDs); `g g` / `g e` (first / last line), `<count> g g` (that line), `g h` / `g l` (line start / end); `C-f` / `C-b` (also `pagedown` / `pageup`), `C-d` / `C-u` (half pages); `C-e` / `C-y` (scroll a line), `z` + `z c t b j k` (view: centre, top, bottom, scroll); `f t F T` + a character, `A-.` repeats; `m m` (the matching bracket); `C-z` suspends. |
-| Normal (selecting) | `x` (the selection's whole lines; repeat to extend), `X` (the whole lines, never adding one), `;` (collapse), `v` (select mode), `%` (all), `s` (matches inside the selection), `C` (copy the selection to the next line), `&` (align the selections in columns), `,` / `A-,` (keep / remove the primary), `(` / `)` (rotate), `A-s` (split into lines), `S` (split on a regex), `K` / `D` (keep / remove the selections matching a regex); `m i` / `m a` + `w W p m ( [ { < " ' \`` (inside / around a text object; `b B r c q` name `() {} [] <> \`\`` without AltGr or dead keys). |
+| Normal (selecting) | `x` (the selection's whole lines; repeat to extend), `X` (the whole lines, never adding one), `;` (collapse), `v` (select mode), `%` (all), `s` (matches inside the selection), `C` (copy the selection to the next line), `&` (align the selections in columns), `,` / `A-,` (keep / remove the primary), `(` / `)` (rotate), `A-s` (split into lines), `S` (split on a regex), `K` / `D` (keep / remove the selections matching a regex); `m i` / `m a` + `w W p m ( [ { < " ' \`` (inside / around a text object; `b B r c q` name `() {} [] <> \`\`` without AltGr or dead keys), or by syntax `f t a C T e` (function, type, argument, comment, test, entry); `m n` / `m p` + `f t a C T e` (the next / previous one); `A-o` / `A-i` (grow to the syntax node around / shrink back), `A-n` / `A-p` (next / previous sibling node), `A-a` (all siblings), `A-I` (all children). |
 | Normal (editing) | `i a I A` (insert before / after / at the line's start / end), `o` / `O` (on a new line below / above), `d` (delete), `c` (change), `y` (yank), `p` / `P` (paste after / before), `"` + a register before any of them (`+` clipboard, `*` primary, `_` discard), `r` + a character (replace each selected character), `- l` / `- u` / `- s` (lower / upper / swap case), `C-c` (toggle comments), `J` / `A-J` (join lines / and select the spaces), `<` / `>` (unindent / indent the lines, with a count), `R` (replace with the register), `space y` / `space p` / `space P` / `space R` (the clipboard), `u` / `U` (undo / redo), `.` (repeat the last change), `Q` / `q` (record / replay a macro, register `@` or `"` + one), `C-a` / `C-x` (increment / decrement); `m s` + a character (surround), `m r` + two (replace the pair), `m d` + one (delete the pair; `m` the closest). |
 | Normal (search) | `/` / `?` (regexes, with preview), `n` / `N`, `*` or `'` (selection as the pattern), `esc` / `:noh` (hide the match highlight). |
 | Select | Normal mode where motions extend; a `:` command runs in select mode and comes back to it; `g o` puts the cursor at the selection's other end (Vim's `o`; also in normal mode); `o` / `O` open a line as in normal mode (as in Helix); `v` / `esc` back; `y` yanks and goes back. |
-| Insert | typing, `ret` (keeps indentation), `tab` (one level, [ADR indentation](adr/indentation.md)), `backspace` (deletes an empty pair), `del`, arrows, `C-w` / `C-u` (the word before / to the line's start), auto-paired brackets and quotes, `C-r` + a register (insert it), a terminal paste (inserted as it is, bracketed paste), `esc`. |
+| Insert | typing, `ret` (indents as the language's `indents.scm` says, else keeps the line's; between brackets the closer goes a line down), `tab` (one level, [ADR indentation](adr/indentation.md)), `backspace` (deletes an empty pair), `del`, arrows, `C-w` / `C-u` (the word before / to the line's start), auto-paired brackets and quotes, `C-r` + a register (insert it), a terminal paste (inserted as it is, bracketed paste), `esc`. |
 | Command line | typing (candidates for the word listed as you type), `tab` (complete names, paths, themes, plugins; again to cycle the candidates), `S-tab` (cycle back), `up` / `down` (history: entries starting with what is typed), `left` / `right`, `C-left` / `C-right` (words), `home` / `end` or `C-a` / `C-e`, `backspace`, `del`, `C-w` (word before), `C-k` / `C-u` (to the end / start), `ret`, `esc` ([ADR prompt-input](adr/prompt-input.md)). |
 | Buffers, pickers | `g n` / `g p` (next / previous buffer), `space f` (files), `space b` (buffers), `space /` (search the files), `space '` / `space *` (search the files for the selection), `space j` (the jumplist), `space ?` (every action); in a picker: type to filter (words in any order; `'exact`, `^prefix`, `suffix$`, `!not`; `%column words`, e.g. `%p` for the path, and in `space /` after the pattern), `up`/`down`/`C-n`/`C-p`, `tab` (mark and go down, for `ret`/`del` to act on all marked; not in the buffer picker), `S-tab` (go up and unmark), `ret`, `del` (the picker's second action: the jumplist removes the entry), `'` (on an empty query: the last picker of this kind back), the command line's cursor keys and `C-w` / `C-k` on the query, `C-d` / `C-u` or `pagedown` / `pageup` (scroll the preview), `esc`. |
 | Jumplist | `C-o` (back), `C-i` / `tab` (forward), both with a count; `C-s` (save the selection). |
@@ -375,7 +377,9 @@ them in the editor.
 ## 8. Where to pick up
 
 *Last updated 2026-12-16.* Everything the user asked for so far is done. The latest
-work: Helix's themes built into him, without the GPL ones ([ADR helix-themes](adr/helix-themes.md)), so a new
+work: selecting and indenting by syntax ([ADR syntax-tree](adr/syntax-tree.md): `A-o` / `A-i` / `A-n` / `A-p`, `m i f`,
+`m n f`, `indents.scm`), files changed on disk ([ADR files-changed-on-disk](adr/files-changed-on-disk.md)), bracketed
+paste, `&`. Before that: Helix's themes built into him, without the GPL ones ([ADR helix-themes](adr/helix-themes.md)), so a new
 install needs no Helix at all. Before that: the Helix editing gaps (`.`, macros, regex search with `S` / `K` / `D` and
 match highlighting, `W B E`, auto-pairs, `C-w` / `C-u`, `C-a` / `C-x`, `z`,
 `soft-wrap`, `:reflow`). Before that: the completion menu behaves as in Helix (nothing selected at first, `tab`
@@ -439,6 +443,8 @@ clipboard, picker actions, the jumplist and global search.
     `settleUntil` still holds its unsent effects, so two branches can send the same
     change twice and clangd's copy goes wrong. A test now and then fails for that
     reason ("a completion brings its import" was seen once).
+  - Indentation by syntax does not do `@align` / `@anchor` or injections; typing a
+    closer (`}`) does not re-indent its line ([ADR syntax-tree](adr/syntax-tree.md)).
   - LSP, deferred by choice: inlay hints, semantic tokens, snippets (inserted as plain
     text), and file operations in code actions.
   - Highlighting needs `him --grammar` once ([ADR grammar-setup](adr/grammar-setup.md)); without grammars, files

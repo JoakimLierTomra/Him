@@ -144,6 +144,7 @@ fakeProvider = SyntaxProvider "fake" $ \language ->
       pure . Just $
         SyntaxSession
           { ssUpdate = \_ b _ -> writeIORef current b
+          , ssTree = pure Nothing
           , ssHighlight = \from to -> do
               b <- readIORef current
               pure $
