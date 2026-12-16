@@ -4,7 +4,8 @@ What him builds into its binary for syntax highlighting (`docs/adr/grammar-setup
 
 - `grammars.toml`: the tree-sitter grammars `him --grammar` can fetch and build, each
   with its repository and the pinned revision.
-- `queries/*/highlights.scm`: the highlight query of each language.
+- `queries/*/highlights.scm`, `textobjects.scm`, `indents.scm`: the highlight, text
+  object and indent queries of each language (`docs/adr/syntax-tree.md`).
 - `themes/*.toml`: Helix's themes (`docs/adr/helix-themes.md`), with
   `themes/licenses/` holding those that have a licence of their own (MIT, Unlicense).
   Themes under the GPL are left out, because they would make him's binary GPL.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy Helix's grammar list and highlight queries into him's runtime/.
+"""Copy Helix's grammar list and queries into him's runtime/.
 
 Usage: dev/sync-helix-runtime.py HELIX_CHECKOUT
 
@@ -7,7 +7,8 @@ A maintainer tool (ADR grammar-setup): users never need Helix. It writes
   runtime/grammars.toml          every [[grammar]] of Helix's languages.toml with a
                                  git source: one table per grammar (git, rev,
                                  subpath), the revisions Helix's queries are written for
-  runtime/queries/*/highlights.scm
+  runtime/queries/*/highlights.scm, textobjects.scm, indents.scm
+                                 (highlighting, text objects, indentation)
   runtime/queries/LICENSE        Helix's licence (MPL-2.0), which covers both
   runtime/themes/*.toml          Helix's themes (ADR helix-themes), except those
                                  under the GPL and those inheriting one
@@ -35,6 +36,9 @@ def quote(s):
 def key(s):
     return s if s and set(s) <= KEY_SAFE else quote(s)
 
+
+# The queries him uses, per language.
+QUERY_FILES = ['highlights.scm', 'textobjects.scm', 'indents.scm']
 
 # Licence files named after the upstream project rather than the theme.
 LICENCE_ALIASES = {'serika-dark': 'serika-syntax.LICENSE', 'serika-light': 'serika-syntax.LICENSE'}
@@ -150,11 +154,12 @@ def main(helix):
     src = os.path.join(helix, 'runtime', 'queries')
     copied = 0
     for lang in sorted(os.listdir(src)):
-        hl = os.path.join(src, lang, 'highlights.scm')
-        if os.path.isfile(hl):
-            os.makedirs(os.path.join(queries, lang))
-            shutil.copyfile(hl, os.path.join(queries, lang, 'highlights.scm'))
-            copied += 1
+        for kind in QUERY_FILES:
+            q = os.path.join(src, lang, kind)
+            if os.path.isfile(q):
+                os.makedirs(os.path.join(queries, lang), exist_ok=True)
+                shutil.copyfile(q, os.path.join(queries, lang, kind))
+                copied += 1
     shutil.copyfile(os.path.join(helix, 'LICENSE'), os.path.join(queries, 'LICENSE'))
     themes, left_out = copy_themes(helix, runtime)
     with open(os.path.join(runtime, 'HELIX-VERSION'), 'w') as f:

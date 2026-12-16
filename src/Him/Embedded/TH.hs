@@ -27,15 +27,15 @@ embedText path = do
   addDependentFile path
   litE . stringL =<< runIO (readUtf8 path)
 
--- | @[(language, highlights.scm)]@ for each @DIR/LANG/highlights.scm@, as
--- 'String' literals.
-embedQueries :: FilePath -> Q Exp
-embedQueries dir = do
+-- | @[(language, query)]@ for each @DIR/LANG/FILE@ (@highlights.scm@,
+-- @textobjects.scm@…), as 'String' literals.
+embedQueries :: FilePath -> FilePath -> Q Exp
+embedQueries dir name = do
   langs <- runIO (sort <$> (filterM (doesFileExist . file) =<< listDirectory dir))
   mapM_ (addDependentFile . file) langs
   listE [tupE [litE (stringL lang), litE . stringL =<< runIO (readUtf8 (file lang))] | lang <- langs]
   where
-    file lang = dir </> lang </> "highlights.scm"
+    file lang = dir </> lang </> name
 
 -- | @[(name, theme file)]@ for each @DIR/NAME.toml@, as 'String' literals.
 embedThemes :: FilePath -> Q Exp

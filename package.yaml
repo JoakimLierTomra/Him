@@ -14,6 +14,8 @@ extra-source-files:
 - cbits/tree-sitter/src/**/*.h
 - runtime/grammars.toml
 - runtime/queries/*/highlights.scm
+- runtime/queries/*/textobjects.scm
+- runtime/queries/*/indents.scm
 - runtime/queries/LICENSE
 - runtime/themes/*.toml
 - runtime/themes/LICENSE
