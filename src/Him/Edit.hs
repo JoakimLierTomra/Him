@@ -29,6 +29,7 @@ module Him.Edit
   , incrementNumber
   , reflowLines
   , reflowParagraph
+  , alignSelections
   ) where
 
 import Data.Char (isAlphaNum, isDigit, isSpace)
@@ -40,6 +41,7 @@ import Data.Text qualified as T
 import Him.Buffer
 import Him.Position (Pos (..))
 import Him.Selection
+import Him.TextWidth (displayCol)
 
 type Edit = Buffer -> Range -> (Buffer, Range)
 
@@ -426,3 +428,42 @@ reflowParagraph comment width = \case
       line acc = \case
         w : rest | T.length acc + 1 + T.length w <= room -> line (acc <> " " <> w) rest
         rest -> acc : fill rest
+
+-- | @&@: line the selections up in columns, as Helix does. The first
+-- selection of each line forms the first column, the second the second,
+-- and so on; spaces go in before each selection until every head in a
+-- column is at the same display column (with tabs this wide). Every
+-- selection must be on one line.
+alignSelections :: Int -> Buffer -> Selection -> Either Text (Buffer, Selection)
+alignSelections tabWidth b sel0
+  | any (\r -> posLine (rangeAnchor r) /= posLine (rangeHead r)) rs = Left "align needs every selection on one line"
+  | otherwise = Right (applyEdits pad b sel)
+  where
+    sel = normalize sel0
+    rs = ranges sel
+    -- (index, line, column within the line's selections, head's display column)
+    entries =
+      [ (i, l, k, displayCol tabWidth (lineAt l b) (posCol h))
+      | (i, r, k) <- zip3 [0 :: Int ..] rs (nth (map (posLine . rangeHead) rs))
+      , let h = rangeHead r
+            l = posLine h
+      ]
+    nth ls = zipWith (\l prev -> length (filter (== l) prev)) ls (scanl (flip (:)) [] ls)
+    columns = [[(i, l, c) | (i, l, k', c) <- entries, k' == k] | k <- [0 .. maximum (0 : [k | (_, _, k, _) <- entries])]]
+    -- Each column is padded given what the columns before it added to
+    -- each line.
+    pads = snd (foldl column (IntMap.empty, IntMap.empty) columns)
+    column (offsets, acc) col =
+      let at l = IntMap.findWithDefault 0 l offsets
+          target = maximum (0 : [c + at l | (_, l, c) <- col])
+          step (offs, a) (i, l, c) =
+            let n = target - (c + IntMap.findWithDefault 0 l offs)
+             in (IntMap.insertWith (+) l n offs, IntMap.insert i n a)
+       in foldl step (offsets, acc) col
+    pad i buf r = case IntMap.findWithDefault 0 i pads of
+      0 -> (buf, r)
+      n ->
+        let s = rangeStart r
+            (buf', _) = insertText s (T.replicate n " ") buf
+            shift (Pos l c) = Pos l (c + n)
+         in (buf', r {rangeAnchor = shift (rangeAnchor r), rangeHead = shift (rangeHead r)})

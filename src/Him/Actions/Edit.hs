@@ -83,6 +83,12 @@ actions =
   , simple "delete_to_line_start" GEditing "Delete back to the line's indentation, or its start (C-u in insert mode)" (edit deleteToLineStart)
   , action "increment" GEditing "Add <count> (or 1) to the number under or after the cursor" count $ \n -> edit (incrementNumber (toInteger n))
   , action "decrement" GEditing "Subtract <count> (or 1) from the number under or after the cursor" count $ \n -> edit (incrementNumber (negate (toInteger n)))
+  , simple "align_selections" GEditing "Align the selections in columns with spaces (the first of each line in one column, the second in the next…)" $ do
+      tabWidth <- gets (optTabWidth . edOptions)
+      d <- getDoc
+      case alignSelections tabWidth (docBuffer d) (docSelection d) of
+        Left e -> failWith e
+        Right _ -> editSelection (\b sel -> either (const (b, sel)) id (alignSelections tabWidth b sel))
   , action "reflow" GEditing "Rewrap the selected lines to a width (default: the text-width setting)" (optional "text-width" 0 (int "width")) reflow
   , simple "delete_char_forward" GEditing "Delete the character under the cursor" (edit deleteForward)
   , simple "delete_selection" GEditing "Delete the selection (and yank it)" $ do

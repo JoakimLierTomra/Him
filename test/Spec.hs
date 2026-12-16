@@ -49,11 +49,13 @@ main = do
   grepIO <- grepTests
   paste <- pasteTests
   fileWatch <- fileWatchTests
+  align <- alignTests
   runTests
     [ group "Him.Key" keyTests
     , group "Him.Terminal.Input.decodeKeys" decodeTests
     , group "bracketed paste, through the session" paste
     , group "files changed on disk" fileWatch
+    , group "align_selections (&)" align
     , group "Him.Buffer" bufferTests
     , group "Him.Buffer (randomized against a list model)" ropeModelTests
     , group "Him.Buffer.changeBetween" changeTests

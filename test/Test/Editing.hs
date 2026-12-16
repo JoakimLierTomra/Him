@@ -3,6 +3,7 @@
 module Test.Editing
   ( pasteTests
   , fileWatchTests
+  , alignTests
   ) where
 
 import Control.Monad.Trans.State.Strict (execStateT)
@@ -96,3 +97,27 @@ fileWatchTests = do
   where
     statusText (Status _ t) = t
     noWrite st@(Status _ t) = if "written" `T.isInfixOf` t then Nothing else Just st
+
+-- | @&@ lines selections up in columns.
+alignTests :: IO [Test]
+alignTests = do
+  config <- either (fail . show) pure defaultConfig
+  let start t = newEditor (24, 80) (newDocument Nothing (buf t))
+      typeKeys ks ed = foldlM (\e k -> execStateT (handleEvent config (EvKey k)) e) ed (fromMaybe (error ("bad keys: " <> show ks)) (parseKeys ks))
+      textAfter t ks = B.toText . docBuffer . edDoc <$> typeKeys ks (start t)
+  oneColumn <- textAfter "a = 1\nbb = 2\nccc = 3" "% s = ret &"
+  twoColumns <- textAfter "a,b,c\nxx,y,zzz\nq,rrrr,s" "% s , ret &"
+  tabs <- textAfter "\ta=1\n    bb=2" "% s = ret &"
+  ragged <- textAfter "a=1=2\nbbb=3" "% s = ret &"
+  multi <- typeKeys "% &" (start "a\nb")
+  selected <- typeKeys "% s = ret &" (start "a = 1\nbb = 2")
+  pure
+    [ test "one column" (assertEqual ("a   = 1\nbb  = 2\nccc = 3" :: Text) oneColumn)
+    , test "two columns, the second after the first is padded" (assertEqual "a ,b   ,c\nxx,y   ,zzz\nq ,rrrr,s" twoColumns)
+    , test "display columns: a tab is as wide as tab-width" (assertEqual "\ta =1\n    bb=2" tabs)
+    , test "a line with fewer selections" (assertEqual "a  =1=2\nbbb=3" ragged)
+    , test "a selection over lines is refused" (assertEqual ("a\nb", True) (B.toText (docBuffer (edDoc multi)), maybe False isError (edStatus multi)))
+    , test "the selections move with the text" (assertEqual [(Pos 0 3, Pos 0 3), (Pos 1 3, Pos 1 3)] [(rangeAnchor r, rangeHead r) | r <- ranges (docSelection (edDoc selected))])
+    ]
+  where
+    isError (Status sev _) = sev == Error

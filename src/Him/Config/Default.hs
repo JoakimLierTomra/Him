@@ -177,6 +177,7 @@ normalBindings =
        , ("K", "keep_selections")
        , ("D", "remove_selections")
        , ("C", "copy_selection_on_next_line")
+       , ("&", "align_selections")
        , (",", "keep_primary_selection")
        , ("A-,", "remove_primary_selection")
        , (")", "rotate_selections_forward")
