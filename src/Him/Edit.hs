@@ -43,7 +43,7 @@ import Him.Selection
 
 type Edit = Buffer -> Range -> (Buffer, Range)
 
--- | Which side of the head's line 'openLine' opens a line on.
+-- | Which side of the range's lines 'openLine' opens a line on.
 data LineDirection = Above | Below
   deriving stock (Eq, Show)
 
@@ -109,18 +109,19 @@ deleteSelection b r
     to = nextPos b e
     removesTrailingLines = e == endPos b && posCol s == 0 && posLine s > 0
 
--- | @O@ / @o@: start a new line above or below the head's line, with the
--- same indentation; the head goes after that indentation.
+-- | @O@ / @o@: start a new line above the range's first line or below its
+-- last line, as in Helix, with that line's indentation; the head goes
+-- after that indentation.
 openLine :: LineDirection -> Edit
 openLine Above b r =
   let (b', _) = insertText (Pos l 0) (indent <> "\n") b
    in (b', point (Pos l (T.length indent)))
   where
-    l = posLine (rangeHead r)
+    l = posLine (rangeStart r)
     indent = indentOf l b
 openLine Below b r = insertNewline b (point (Pos l (lineLength l b)))
   where
-    l = posLine (rangeHead r)
+    l = posLine (rangeEnd r)
 
 -- | The text a range covers (inclusive of the character at its end). Whole
 -- lines at the end of the file get the newline they implicitly end with, so

@@ -314,6 +314,8 @@ editTests =
   , test "replacing keeps line breaks" (assertEqual ("ax\nxd", Pos 1 0) (runEdit (replaceChars 'x') "ab\ncd" (Range (Pos 0 1) (Pos 1 0) Nothing)))
   , test "replacing with a line break splits the line" (assertEqual ("\n\nc", Pos 1 0) (runEdit (replaceChars '\n') "abc" (Range (Pos 0 0) (Pos 0 1) Nothing)))
   , test "open line above" (assertEqual ("  \n  ab\ncd", Pos 0 2) (runEdit (openLine Above) "  ab\ncd" (point (Pos 0 1))))
+  , test "open line above opens above the range's first line, wherever the head is" (assertEqual ("\nab\ncd\nef", Pos 0 0) (runEdit (openLine Above) "ab\ncd\nef" (Range (Pos 0 0) (Pos 1 2) Nothing)))
+  , test "open line below opens below the range's last line, wherever the head is" (assertEqual ("ab\ncd\n\nef", Pos 2 0) (runEdit (openLine Below) "ab\ncd\nef" (Range (Pos 1 2) (Pos 0 0) Nothing)))
   ]
 
 historyTests :: [Test]

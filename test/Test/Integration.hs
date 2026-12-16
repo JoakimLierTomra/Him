@@ -108,6 +108,8 @@ integrationTests = do
   flippedNormal <- selectionAfter "one two" "w g o"
   openInSelect <- textAfter "one\ntwo" "v l o x esc"
   openAboveInSelect <- textAfter "one\ntwo" "j v l O x esc"
+  openAboveLines <- textAfter "one\ntwo\nthree" "x x O z esc"
+  openBelowLinesUp <- textAfter "one\ntwo\nthree" "x x g o o z esc"
   change <- textAfter "foo bar" "e c b a z esc"
   gotoEnd <- textAfter "one\ntwo\nthree" "g e x d"
   gotoTop <- textAfter "one\ntwo" "j g g x d"
@@ -299,6 +301,7 @@ integrationTests = do
     , test "after g o, select mode extends from the other end" (assertEqual (Pos 2 0, Pos 0 0) flippedUp)
     , test "g o in normal mode flips the selection" (assertEqual (Pos 0 3, Pos 0 0) flippedNormal)
     , test "o / O in select mode open a line below / above, as in Helix" (assertEqual ("one\nx\ntwo", "one\nx\ntwo") (openInSelect, openAboveInSelect))
+    , test "O / o open above the selection's first line / below its last line" (assertEqual ("z\none\ntwo\nthree", "one\ntwo\nz\nthree") (openAboveLines, openBelowLinesUp))
     , test "e c replaces a word" (assertEqual "baz bar" change)
     , test "g e goes to the last line" (assertEqual "one\ntwo" gotoEnd)
     , test "g g goes to the first line" (assertEqual "two" gotoTop)
