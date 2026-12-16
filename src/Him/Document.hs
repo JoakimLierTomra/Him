@@ -6,6 +6,7 @@ module Him.Document
   , DirEntry (..)
   , isReadOnly
   , LineEnding (..)
+  , FileStamp (..)
   , newDocument
   , displayName
   , changeDocument
@@ -31,6 +32,12 @@ import Him.Position (Pos (..))
 import Him.Selection (Range (..), Selection, mapRanges, point, single)
 
 data LineEnding = LF | CRLF
+  deriving stock (Eq, Show)
+
+-- | What a file on disk looked like: its modification time (seconds, to
+-- the nanosecond), size and inode. A different stamp means the file was
+-- written (or replaced) since.
+data FileStamp = FileStamp !Rational !Integer !Integer
   deriving stock (Eq, Show)
 
 -- | What a document shows.
@@ -93,6 +100,12 @@ data Document = Document
   , docIndent :: !IndentHint
   -- ^ The file's indentation, as far as its project, its text or its
   -- language say (set when it is loaded); the settings fill in the rest.
+  , docFileStamp :: !(Maybe FileStamp)
+  -- ^ The file as last read or written ('Nothing': there was none), to
+  -- notice when something else changes it.
+  , docFileNoticed :: !(Maybe (Maybe FileStamp))
+  -- ^ A change on disk already reported (and not loaded), so it is
+  -- reported once.
   }
   deriving stock (Eq, Show)
 
@@ -115,6 +128,8 @@ newDocument path buf =
     , docGit = GitUnknown
     , docSavedBuffer = buf
     , docIndent = noHint
+    , docFileStamp = Nothing
+    , docFileNoticed = Nothing
     }
 
 displayName :: Document -> Text

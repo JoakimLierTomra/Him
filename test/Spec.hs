@@ -48,10 +48,12 @@ main = do
   indent <- indentTests
   grepIO <- grepTests
   paste <- pasteTests
+  fileWatch <- fileWatchTests
   runTests
     [ group "Him.Key" keyTests
     , group "Him.Terminal.Input.decodeKeys" decodeTests
     , group "bracketed paste, through the session" paste
+    , group "files changed on disk" fileWatch
     , group "Him.Buffer" bufferTests
     , group "Him.Buffer (randomized against a list model)" ropeModelTests
     , group "Him.Buffer.changeBetween" changeTests

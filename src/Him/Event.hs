@@ -15,6 +15,9 @@ data Event
     EvPaste Text
   | -- | The terminal was resized to @rows cols@.
     EvResize Int Int
+  | -- | About a second has passed: time to look for files changed on
+    -- disk.
+    EvTick
   | -- | A background job reported back ("Him.Runtime").
     EvJob JobResult
   deriving stock (Eq, Show)

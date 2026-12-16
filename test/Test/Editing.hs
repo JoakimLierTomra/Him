@@ -1,6 +1,8 @@
--- | Editing features through the real config: bracketed paste.
+-- | Editing features through the real config: bracketed paste, files
+-- changed on disk.
 module Test.Editing
   ( pasteTests
+  , fileWatchTests
   ) where
 
 import Control.Monad.Trans.State.Strict (execStateT)
@@ -16,6 +18,10 @@ import Him.Event (Event (..))
 import Him.Key
 import Him.Mode (Mode (..))
 import Him.Position (Pos (..))
+import Him.File (loadDocument)
+import Data.Text.IO qualified as TIO
+import System.Directory (createDirectoryIfMissing, getTemporaryDirectory, removeDirectoryRecursive)
+import Data.Text qualified as T
 import Him.Selection
 import Test.Harness
 import Test.Util
@@ -40,3 +46,53 @@ pasteTests = do
     , test "the : line: one line" (assertEqual ("w q", CmdLine) (edCmdLine cmdline, edMode cmdline))
     , test "undone with the insert" (assertEqual "x" (textOf undone))
     ]
+
+-- | A file changed by something else: an unmodified buffer follows it; a
+-- modified one is not overwritten without @!@.
+fileWatchTests :: IO [Test]
+fileWatchTests = do
+  config <- either (fail . show) pure defaultConfig
+  tmp <- getTemporaryDirectory
+  let dir = tmp <> "/him-test-watch"
+      path = dir <> "/a.txt"
+      typeKeys ks ed = foldlM (\e k -> execStateT (handleEvent config (EvKey k)) e) ed (fromMaybe (error ("bad keys: " <> show ks)) (parseKeys ks))
+      tick = execStateT (handleEvent config EvTick)
+      textOf = B.toText . docBuffer . edDoc
+      opened = do
+        TIO.writeFile path "one\n"
+        d <- either (fail . T.unpack) pure =<< loadDocument path
+        pure (newEditor (24, 80) d)
+  createDirectoryIfMissing True dir
+  -- Clean: the buffer follows the file.
+  clean <- opened
+  TIO.writeFile path "two lines\nnow\n"
+  followed <- tick clean
+  again <- tick followed
+  undone <- typeKeys "u" followed
+  -- Modified: reported once, kept, and :w refuses.
+  dirty <- typeKeys "i x esc" =<< opened
+  TIO.writeFile path "from outside\n"
+  warned <- tick dirty
+  quiet <- tick warned {edStatus = Nothing}
+  refused <- typeKeys ": w ret" warned
+  onDisk <- TIO.readFile path
+  forced <- typeKeys ": w ! ret" refused
+  forcedDisk <- TIO.readFile path
+  -- Our own save is not a change on disk.
+  saved <- tick =<< typeKeys ": w ret" =<< typeKeys "i y esc" forced
+  removeDirectoryRecursive dir
+  pure
+    [ test "an unmodified buffer is reloaded" (assertEqual ("two lines\nnow" :: Text, False) (textOf followed, docDirty (edDoc followed)))
+    , test "and says so" (assertEqual True (maybe False (T.isInfixOf "changed on disk" . statusText) (edStatus followed)))
+    , test "the reload can be undone" (assertEqual "one" (textOf undone))
+    , test "nothing more to notice on the next tick" (assertEqual (docVersion (edDoc followed)) (docVersion (edDoc again)))
+    , test "a modified buffer is kept" (assertEqual "xone" (textOf warned))
+    , test "and the change is reported" (assertEqual True (maybe False (T.isInfixOf ":w!" . statusText) (edStatus warned)))
+    , test "once" (assertEqual Nothing (statusText <$> edStatus quiet))
+    , test ":w refuses to overwrite it" (assertEqual ("from outside\n", True) (onDisk, docDirty (edDoc refused)))
+    , test ":w! overwrites it" (assertEqual ("xone\n", False) (forcedDisk, docDirty (edDoc forced)))
+    , test "a save of our own is not reported" (assertEqual (Nothing, "xyone") (statusText <$> (edStatus saved >>= noWrite), textOf saved))
+    ]
+  where
+    statusText (Status _ t) = t
+    noWrite st@(Status _ t) = if "written" `T.isInfixOf` t then Nothing else Just st

@@ -4,6 +4,7 @@ module Him.Actions.File
   , actions
   , openFile
   , closeCurrent
+  , checkFiles
   ) where
 
 import Control.Exception (IOException, try)
@@ -29,7 +30,7 @@ import Him.Ex (ExArgs (..), ExCommand (..))
 import Him.Actions.Git (markGitReload)
 import Him.Directory (listingDir, loadPath)
 import Him.Lsp.Sync (closeEffects)
-import Him.File (loadDocument, saveDocument)
+import Him.File (fileStamp, loadDocument, saveDocument)
 import System.Directory (canonicalizePath, doesFileExist, getCurrentDirectory, setCurrentDirectory)
 
 actions :: [Action]
@@ -40,14 +41,19 @@ actions =
 
 exCommands :: [ExCommand]
 exCommands =
-  [ ExCommand ["write", "w"] "Write the file, optionally to a new path" PathArgs $ \args ->
-      () <$ write args
+  [ ExCommand ["write", "w"] "Write the file, optionally to a new path (refuses if the file changed on disk since it was read)" PathArgs $ \args ->
+      () <$ write False args
+  , ExCommand ["write!", "w!"] "Write the file, even over changes made on disk since it was read" PathArgs $ \args ->
+      () <$ write True args
   , ExCommand ["quit", "q"] "Close the window; quit with the last one (refuses with unsaved changes in any buffer)" NoArgs $ \_ -> closeOrQuit quitChecked
   , ExCommand ["quit!", "q!"] "Close the window; quit with the last one, discarding unsaved changes" NoArgs $ \_ -> closeOrQuit quit
   , ExCommand ["quit-all", "qa"] "Quit (refuses with unsaved changes in any buffer)" NoArgs $ \_ -> quitChecked
   , ExCommand ["quit-all!", "qa!"] "Quit, discarding unsaved changes" NoArgs $ \_ -> quit
   , ExCommand ["write-quit", "wq", "x"] "Write the file and quit" PathArgs $ \args -> do
-      ok <- write args
+      ok <- write False args
+      if ok then closeOrQuit quitChecked else pure ()
+  , ExCommand ["write-quit!", "wq!", "x!"] "Write the file, even over changes made on disk, and quit" PathArgs $ \args -> do
+      ok <- write True args
       if ok then closeOrQuit quitChecked else pure ()
   , ExCommand ["write-all", "wa"] "Write every modified buffer" NoArgs $ \_ -> () <$ writeAll
   , ExCommand ["write-quit-all", "wqa", "xa"] "Write every modified buffer and quit" NoArgs $ \_ -> do
@@ -164,6 +170,7 @@ reloadDocument force d = case (isReadOnly d, docPath d) of
               Left e -> pure (Left e)
               Right fresh
                 | docBuffer fresh == docBuffer d && not (docDirty d) -> pure (Right Nothing)
+                | docBuffer fresh == docBuffer d -> pure (Right (Just d {docDirty = False, docSavedBuffer = docBuffer fresh, docFileStamp = docFileStamp fresh, docFileNoticed = Nothing}))
                 | otherwise -> pure (Right (Just (reloaded fresh d)))
 
 -- | The document with its file's new text: one undoable change; the
@@ -179,6 +186,8 @@ reloaded fresh d =
           , docSavedBuffer = buf
           , docLineEnding = docLineEnding fresh
           , docTrailingNewline = docTrailingNewline fresh
+          , docFileStamp = docFileStamp fresh
+          , docFileNoticed = Nothing
           }
 
 reloadCurrent :: Bool -> EditorM ()
@@ -201,6 +210,39 @@ reloadAll = do
   info $
     "reloaded " <> T.pack (show changed) <> " buffer(s)"
       <> if skipped > 0 then ", skipped " <> T.pack (show skipped) <> " (unsaved changes or missing files)" else ""
+
+-- | Notice files changed on disk by something else (a formatter, git):
+-- a buffer without unsaved changes is loaded again (@auto-reload@); one
+-- with them is left alone, and the change is reported once ('write' then
+-- refuses to overwrite it without @!@). A file that was deleted is
+-- reported too. Called every second or so by the frontend; 'True' when
+-- something was noticed.
+checkFiles :: EditorM Bool
+checkFiles = do
+  auto <- gets (optAutoReload . edOptions)
+  docs <- gets (filter watched . allDocuments)
+  changed <- liftIO (fmap concat (traverse (\d -> (\now -> [(d, now) | now /= docFileStamp d, Just now /= docFileNoticed d]) <$> fileStamp' d) docs))
+  reports <- traverse (react auto) changed
+  case concat reports of
+    [] -> pure ()
+    [one] -> info one
+    many -> info (T.intercalate "; " many)
+  pure (not (null changed))
+  where
+    watched d = docKind d == TextDoc && docPath d /= Nothing
+    fileStamp' d = maybe (pure Nothing) fileStamp (docPath d)
+    noticed d now = modify' (modifyDocument (docId d) (\x -> x {docFileNoticed = Just now}))
+    react auto (d, now) = case now of
+      Nothing -> [displayName d <> " was deleted on disk"] <$ noticed d now
+      Just _
+        | auto && not (docDirty d) ->
+            reloadDocument False d >>= \case
+              Right (Just fresh) -> do
+                modify' (modifyDocument (docId d) (const fresh))
+                pure ["reloaded " <> displayName d <> " (changed on disk)"]
+              Right Nothing -> [] <$ modify' (modifyDocument (docId d) (\x -> x {docFileStamp = now}))
+              Left e -> [e] <$ noticed d now
+        | otherwise -> [displayName d <> " changed on disk (:reload! loads it, :w! keeps yours)"] <$ noticed d now
 
 -- | Close the current buffer, telling its language server.
 closeCurrent :: EditorM ()
@@ -263,11 +305,13 @@ writeAll = do
       | not (unsaved doc) = pure Nothing
       | otherwise = do
           modify' (gotoBuffer i)
-          Just <$> write []
+          Just <$> write False []
 
 -- | Save to the given path (and remember it), or to the document's path.
-write :: [T.Text] -> EditorM Bool
-write args = do
+-- Unless forced, a file changed on disk since it was read or written
+-- here is not overwritten.
+write :: Bool -> [T.Text] -> EditorM Bool
+write force args = do
   doc <- getDoc
   case (args, docPath doc) of
     _ | isReadOnly doc -> False <$ failWith "a directory listing cannot be written"
@@ -278,10 +322,16 @@ write args = do
   where
     saveTo path = do
       doc <- getDoc
+      now <- liftIO (fileStamp path)
+      if not force && docPath doc == Just path && now /= Nothing && now /= docFileStamp doc
+        then False <$ failWith (T.pack path <> " changed on disk since it was read (:reload! loads it, :w! overwrites it)")
+        else saveNow path doc
+    saveNow path doc =
       liftIO (saveDocument path doc) >>= \case
         Left e -> False <$ failWith ("could not write " <> T.pack path <> ": " <> e)
         Right bytes -> do
-          modifyDoc (\d -> markGitReload d {docPath = Just path, docDirty = False, docSavedBuffer = docBuffer doc, docSaves = docSaves d + 1})
+          stamp <- liftIO (fileStamp path)
+          modifyDoc (\d -> markGitReload d {docPath = Just path, docDirty = False, docSavedBuffer = docBuffer doc, docSaves = docSaves d + 1, docFileStamp = stamp, docFileNoticed = Nothing})
           info $
             "\"" <> T.pack path <> "\" written, "
               <> T.pack (show (lineCount (docBuffer doc)))

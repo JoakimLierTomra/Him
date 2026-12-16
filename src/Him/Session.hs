@@ -116,6 +116,8 @@ handle config (EvJob result) = do
     toOwner key event =
       let (owner, name) = T.breakOn ":" key
        in mapM_ (\p -> plEvent p (event (T.drop 1 name))) [p | p <- cfgPlugins config, plName p == owner]
+handle config EvTick =
+  File.checkFiles >>= \changed -> when changed (runEffects config >> housekeeping config)
 handle config (EvPaste text) = do
   paste text
   afterKey config

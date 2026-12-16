@@ -8,8 +8,9 @@ module Him.App
   ) where
 
 import Control.Concurrent.STM (TChan, atomically, newTChanIO, readTChan, tryReadTChan, writeTChan)
+import Control.Concurrent (forkIO, threadDelay)
 import Control.Exception (SomeException, try)
-import Control.Monad (foldM, unless)
+import Control.Monad (foldM, forever, unless)
 import Control.Monad.Trans.State.Strict (execStateT)
 import Data.Maybe (fromMaybe)
 import Data.Set qualified as Set
@@ -65,6 +66,8 @@ runWith every notice files = do
     onResize (atomically . writeTChan events . uncurry EvResize)
     -- The escape timeout is read once, here (a reload does not change it).
     startInputReader (optEscapeTimeout (userOptions userConfig)) events
+    -- Files changed on disk are looked for every second.
+    _ <- forkIO (forever (threadDelay 1000000 >> atomically (writeTChan events EvTick)))
     runtime <- newRuntime config (atomically . writeTChan events)
     -- Start what the first document needs (its git state) before any key.
     histories <- loadHistories

@@ -12,6 +12,7 @@ module Him.File
   ( loadDocument
   , loadDocumentChunked
   , saveDocument
+  , fileStamp
   , decodeDocument
   , decodeChunks
   , encodeDocument
@@ -48,7 +49,7 @@ import Him.Language (Language (..), detectLanguage, languages)
 import System.FilePath (takeDirectory, takeFileName)
 import System.Directory (canonicalizePath, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, removeFile, renameFile)
 import System.IO (BufferMode (..), Handle, IOMode (..), hClose, hFileSize, hGetBuf, hIsEOF, hPutBuf, hSetBuffering, openBinaryTempFile, withBinaryFile)
-import System.Posix.Files (fileMode, fileOwner, getFileStatus, linkCount, setFileMode)
+import System.Posix.Files (fileID, fileMode, fileOwner, fileSize, getFileStatus, linkCount, modificationTimeHiRes, setFileMode)
 import System.Posix.IO (closeFd, handleToFd)
 import System.Posix.Unistd (fileSynchronise)
 import System.Posix.User (getEffectiveUserID)
@@ -71,9 +72,11 @@ loadWith reader path = do
     | isDir -> pure (Left (T.pack path <> " is a directory"))
     | not isFile -> Right <$> withIndent (newDocument (Just path) Buffer.empty)
     | otherwise ->
-        try (withBinaryFile path ReadMode reader) >>= \case
-          Left e -> pure (Left (T.pack (show (e :: IOException))))
-          Right acc -> Right <$> withIndent (finish (Just path) acc)
+        -- Stamped before reading: a change while reading is noticed later.
+        fileStamp path >>= \stamp ->
+          try (withBinaryFile path ReadMode reader) >>= \case
+            Left e -> pure (Left (T.pack (show (e :: IOException))))
+            Right acc -> Right . (\d -> d {docFileStamp = stamp}) <$> withIndent (finish (Just path) acc)
   where
     -- The project's .editorconfig, else the text, else the language.
     withIndent d = do
@@ -159,6 +162,14 @@ completePrefix bs = case [i | i <- [len - 1, len - 2 .. max 0 (len - 4)], B.inde
       | b .&. 0xF0 == 0xE0 = 3
       | b .&. 0xF8 == 0xF0 = 4
       | otherwise = 1
+
+-- | The file's stamp now; 'Nothing' when there is no such file (or it
+-- cannot be read). A symbolic link is followed.
+fileStamp :: FilePath -> IO (Maybe FileStamp)
+fileStamp path =
+  try (getFileStatus path) >>= \case
+    Left (_ :: IOException) -> pure Nothing
+    Right st -> pure (Just (FileStamp (toRational (modificationTimeHiRes st)) (fromIntegral (fileSize st)) (fromIntegral (fileID st))))
 
 -- | Write the document to a path. Returns the number of bytes written.
 --

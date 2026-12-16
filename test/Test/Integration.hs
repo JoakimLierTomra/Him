@@ -224,7 +224,7 @@ integrationTests = do
   cycleOnce <- typeKeys ": w r i tab tab" (start "abc")
   cycleTwice <- typeKeys ": w r i tab tab tab" (start "abc")
   cycleBack <- typeKeys ": w r i tab S-tab" (start "abc")
-  cycleWrap <- typeKeys ": w r i tab tab tab tab tab tab" (start "abc")
+  cycleWrap <- typeKeys ": w r i tab tab tab tab tab tab tab tab" (start "abc")
   cycleTyped <- typeKeys ": w r i tab tab tab a" (start "abc")
   cycleAtPrefix <- typeKeys ": w r i t e tab" (start "abc")
   clLiveArgs <- typeKeys ": o space s r" (start "abc")
@@ -398,7 +398,7 @@ integrationTests = do
           ((\b -> (infoTitle b, lookup "g" (infoRows b))) <$> edInfo infoG)
     , test "the info box goes away after the chord" (assertEqual Nothing (edInfo infoAfterG))
     , test ": lists the matching commands" $
-        assertEqual (Just ["write, w", "write-quit, wq, x", "write-all, wa", "write-quit-all, wqa, xa"]) (map fst . infoRows <$> edInfo infoColon)
+        assertEqual (Just ["write, w", "write!, w!", "write-quit, wq, x", "write-quit!, wq!, x!", "write-all, wa", "write-quit-all, wqa, xa"]) (map fst . infoRows <$> edInfo infoColon)
     , test "m i lists the text objects" $
         assertEqual
           (Just ("select inside", Just "word"))
@@ -410,18 +410,18 @@ integrationTests = do
         assertEqual (Just ["open, o, edit, e"]) (map fst . infoRows <$> edInfo infoArgs)
     , test "tab completes a unique command" (assertEqual "buffer-next " (edCmdLine completeName))
     , test "tab extends to the common prefix and lists candidates" $
-        assertEqual ("write", Just ["write, w", "write-quit, wq, x", "write-all, wa", "write-quit-all, wqa, xa"]) (edCmdLine completeMany, map fst . ccRows <$> edCompletions completeMany)
+        assertEqual ("write", Just ["write, w", "write!, w!", "write-quit, wq, x", "write-quit!, wq!, x!", "write-all, wa", "write-quit-all, wqa, xa"]) (edCmdLine completeMany, map fst . ccRows <$> edCompletions completeMany)
     , test "tab on an empty : line steps through the commands, highlighted in the same list" $
         let box e = (\b -> (infoRows b, infoMenu b)) <$> edInfo e
-         in assertEqual ("quit ", Just (Just 1), True) (edCmdLine emptyTwice, infoSelected <$> edInfo emptyTwice, box emptyListed == box emptyTwice)
+         in assertEqual ("write! ", Just (Just 1), True) (edCmdLine emptyTwice, infoSelected <$> edInfo emptyTwice, box emptyListed == box emptyTwice)
     , test "without the command-menu plugin nothing is listed, and tab still cycles" $
         assertEqual (Nothing, Nothing, "write ") (edInfo noMenuTyped, edInfo noMenuTab, edCmdLine noMenuTab)
     , test "tab again puts the first candidate on the line" $
         assertEqual ("write ", Just (Just 0)) (edCmdLine cycleOnce, ccSelected <$> edCompletions cycleOnce)
-    , test "tab cycles to the next candidate" (assertEqual "write-quit " (edCmdLine cycleTwice))
+    , test "tab cycles to the next candidate" (assertEqual "write! " (edCmdLine cycleTwice))
     , test "S-tab cycles backwards" (assertEqual "write-quit-all " (edCmdLine cycleBack))
     , test "cycling wraps around" (assertEqual "write " (edCmdLine cycleWrap))
-    , test "typing ends the cycle" (assertEqual ("write-quit a", Nothing) (edCmdLine cycleTyped, ccSelected =<< edCompletions cycleTyped))
+    , test "typing ends the cycle" (assertEqual ("write! a", Nothing) (edCmdLine cycleTyped, ccSelected =<< edCompletions cycleTyped))
     , test "arguments are listed as they are typed" $
         assertEqual (True, Just "complete") (maybe False (elem "src/" . map fst . ccRows) (edCompletions clLiveArgs), infoTitle <$> edInfo clLiveArgs)
     , test "left / right move the cursor; typing inserts there" (assertEqual ("axbc", 2) (edCmdLine clCursorEdit, edCmdCursor clCursorEdit))

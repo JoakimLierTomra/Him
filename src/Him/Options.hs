@@ -57,6 +57,9 @@ data Options = Options
   -- ^ Lines wider than the text area continue on the next rows.
   , optAutoPairs :: !Bool
   -- ^ Typing an opening bracket or quote inserts its closer too.
+  , optAutoReload :: !Bool
+  -- ^ A buffer without unsaved changes follows its file when something
+  -- else changes it.
   , optTextWidth :: !Int
   -- ^ The width @:reflow@ wraps to without a number.
   , optPickerHidden :: !Bool
@@ -98,6 +101,7 @@ defaultOptions =
     , optSearchHighlight = True
     , optSoftWrap = False
     , optAutoPairs = True
+    , optAutoReload = True
     , optTextWidth = 80
     , optPickerHidden = False
     , optPickerGitIgnore = True
@@ -168,6 +172,7 @@ optionSpecs =
   , bool "search.highlight" "highlight every match of the last search (esc or :noh hides them)" optSearchHighlight (\v o -> o {optSearchHighlight = v})
   , bool "soft-wrap" "show long lines on several rows instead of scrolling sideways" optSoftWrap (\v o -> o {optSoftWrap = v})
   , bool "auto-pairs" "typing ( [ { \" ' inserts the closer too" optAutoPairs (\v o -> o {optAutoPairs = v})
+  , bool "auto-reload" "load a file again when something else changes it on disk (buffers without unsaved changes)" optAutoReload (\v o -> o {optAutoReload = v})
   , int "text-width" "the width :reflow wraps to without a number" 1 optTextWidth (\v o -> o {optTextWidth = v})
   , bool "file-picker.hidden" "list hidden files (dotfiles) too" optPickerHidden (\v o -> o {optPickerHidden = v})
   , bool "file-picker.git-ignore" "skip what .gitignore and .git/info/exclude ignore" optPickerGitIgnore (\v o -> o {optPickerGitIgnore = v})

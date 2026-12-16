@@ -103,6 +103,7 @@ there are no numbers, so branches that add decisions do not conflict.
 - [no-test-framework](adr/no-test-framework.md): No test framework
 - [indentation](adr/indentation.md): One level of indentation per document: project, text, language, settings
 - [prompt-input](adr/prompt-input.md): Prompts edit at a cursor, remember what was typed, and list completions as you type
+- [files-changed-on-disk](adr/files-changed-on-disk.md): Files changed on disk are noticed by polling their stamps; `:w` does not overwrite them
 
 ## 4. Module map
 
@@ -305,7 +306,7 @@ Each milestone ends with something runnable, and with this file updated.
 Later (not started; the architecture has room for them):
 - [ ] Undo tree / change sets instead of snapshots.
 - [ ] Incremental parsing and injections for tree-sitter ([ADR tree-sitter](adr/tree-sitter.md)).
-- [ ] Detecting files changed on disk.
+- [x] Detecting files changed on disk ([ADR files-changed-on-disk](adr/files-changed-on-disk.md)).
 
 ## 6. Keybindings
 
@@ -334,7 +335,7 @@ them in the editor.
 | chat plugin | `space c c` (open the chat), `space c s` (put the selection into the message), `space c y` (copy a code block), `space c N` (new chat); proposed changes: `space c a` / `space c d` (keep / discard the one under the cursor), `space c A` / `space c D` (all), `space c n` / `space c p` (next / previous), `space c l` (list); in the chat (insert): `ret` sends, `A-ret` a line break, `up` / `down` earlier messages, `C-c` stops the answer, `C-l` a new chat. |
 
 `:` commands (`tab` completes, and the `:` menu lists them as you type):
-- **files and buffers:** `:w [path]`, `:wa`, `:wq` / `:x`, `:wqa`, `:q` (closes the window; quits with the last), `:q!`, `:qa`, `:qa!`, `:o` / `:e path…`, `:reload` (`!`), `:reload-all`, `:new`, `:bc` (`!`), `:cd`, `:pwd`;
+- **files and buffers:** `:w [path]` (`:w!` over a file changed on disk), `:wa`, `:wq` / `:x` (`!`), `:wqa`, `:q` (closes the window; quits with the last), `:q!`, `:qa`, `:qa!`, `:o` / `:e path…`, `:reload` (`!`), `:reload-all`, `:new`, `:bc` (`!`), `:cd`, `:pwd`;
 - **windows:** `:vsplit` / `:vs [files]`, `:hsplit` / `:hs [files]`, `:vnew`, `:hnew`;
 - **config:** `:theme [name]`, `:set <setting> [value]`, `:toggle <setting>`, `:config-open`, `:config-reload`, `:plugins`, `:plugin-enable` / `:plugin-disable <name>`, `:action <invocation>`;
 - **plugins:** `:magit`, `:magit-commit <message>`, `:tetris` (contrib), `:format`, `:lsp-info`, `:lsp-start`, `:lsp-stop`, `:lsp-restart`; `:repl [language]`, `:repl-send <text>`, `:repl-reload`, `:repl-interrupt`, `:repl-stop`, `:repl-restart`; `:chat`, `:chat-new`, `:chat-keep [all]` (`:chat-approve`), `:chat-discard [all]` (`:chat-deny`).
@@ -416,7 +417,6 @@ clipboard, picker actions, the jumplist and global search.
   1. Regex patterns in global search (`space /`); a regex preview while typing `K` / `D`.
   2. Incremental tree-sitter parsing (the buffer's `changeBetween` is ready) and
      injections.
-  3. Detecting files changed on disk.
   4. Chat: show the model's reasoning summaries (`display: "summarized"`), a picker of
      pending edits, more tools (search the project).
   5. Moving the buffer zipper out of `Editor`, and per-subsystem job runners ([ADR module-names](adr/module-names.md)
@@ -428,8 +428,8 @@ clipboard, picker actions, the jumplist and global search.
     folds ASCII letters only.
   - `s` scans from each range's start; with many ranges and few matches it is slow.
     `/` and `n` move only the primary range.
-  - Files changed on disk are not noticed (`:reload` / `:rla`), and saving does not warn
-    about them. Git signs follow saves, staging and switching buffers only.
+  - Files changed on disk are found by polling once a second ([ADR files-changed-on-disk](adr/files-changed-on-disk.md)), so a
+    change shows up to a second late. Git signs follow saves, staging and switching buffers only.
   - Indentation is read once, at load: a later `.editorconfig` change needs the file
     reopened, and a scratch buffer saved under a name keeps the settings' indentation.
     A block comment around a single cursor takes

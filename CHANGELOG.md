@@ -8,6 +8,7 @@ and this project adheres to the
 
 ## Unreleased
 
+- **Files changed on disk:** him notices when a formatter, `git` or another program changes an open file (it looks once a second). A buffer without unsaved changes is loaded again (`auto-reload`, on by default; `u` undoes it); a modified one is kept and the change is reported. `:w` no longer overwrites a file changed on disk since it was read: `:w!` (or `:wq!`) does, `:reload!` takes the file's version.
 - **Bracketed paste:** text pasted into the terminal arrives as one paste, not as typing, so auto-pairs and auto-indent no longer mangle it. In insert mode it goes in at each cursor as it is; in normal and select mode before each selection (and becomes the selection), as in Helix; on the `:` line and in a picker as one line.
 - **Themes are built in:** Helix's themes (209 of them) come with him, so `:theme` works without Helix installed. GPL-licensed themes (zenburn, the Modus themes) are left out; put their files in `~/.config/him/themes/` to use them. Helix's own runtime directories are no longer searched.
 - **Repeat and macros:** `.` repeats the last change (with what was typed in insert mode) on the current selections, with a count. `Q` starts and stops recording a macro into the selected register (`@` by default, `" a Q` for `a`), and `q` replays it (with a count).
