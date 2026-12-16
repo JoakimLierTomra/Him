@@ -4,6 +4,7 @@
 -- background thread and pushes events into a channel.
 module Him.Terminal.Input
   ( decodeKeys
+  , decodeInput
   , startInputReader
   ) where
 
@@ -15,9 +16,10 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as B
 import Data.ByteString.Char8 qualified as BC
 import Data.Char (chr)
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, mapMaybe)
 import Data.Text qualified as T
-import Data.Text.Encoding (decodeUtf8')
+import Data.Text.Encoding (decodeUtf8', decodeUtf8With)
+import Data.Text.Encoding.Error (lenientDecode)
 import Data.Word (Word8)
 import Him.Event (Event (..))
 import Him.Key
@@ -29,32 +31,36 @@ import System.Timeout (timeout)
 -- keys decoded from one read are queued at once, so the main loop can
 -- handle a burst before rendering. After a lone ESC byte it waits this
 -- many milliseconds for the rest of an escape sequence before deciding it
--- is the Esc key (@editor.escape-timeout@).
+-- is the Esc key (@editor.escape-timeout@). A bracketed paste is sent as
+-- one 'EvPaste' once its end marker has arrived, however long that takes.
 startInputReader :: Int -> TChan Event -> IO ()
 startInputReader escapeMillis chan = void (forkIO (loop B.empty))
   where
     loop pending = do
-      -- With an incomplete sequence pending, only wait a short while.
+      -- With an incomplete sequence pending, only wait a short while
+      -- (but a paste is waited for until it ends).
       ready <-
-        if B.null pending
+        if B.null pending || pasteStart `B.isPrefixOf` pending
           then threadWaitRead stdInput >> pure True
           else isJust <$> timeout (escapeMillis * 1000) (threadWaitRead stdInput)
       if ready
         then do
-          bytes <- fdRead stdInput 4096
+          bytes <- fdRead stdInput 65536
           unless (B.null bytes) $ do
-            let (keys, rest) = decodeKeys False (pending <> bytes)
-            send keys
+            let (events, rest) = decodeInput False (pending <> bytes)
+            send events
             loop rest
         else do
-          let (keys, _) = decodeKeys True pending
-          send keys
-          loop B.empty
-    send keys = atomically (mapM_ (writeTChan chan . EvKey) keys)
+          let (events, rest) = decodeInput True pending
+          send events
+          loop rest
+    send events = atomically (mapM_ (writeTChan chan) events)
 
 data Step
   = -- | A key, and the remaining input.
     Decoded Key ByteString
+  | -- | A bracketed paste, and the remaining input.
+    Pasted T.Text ByteString
   | -- | An unrecognised sequence was dropped.
     Skipped ByteString
   | -- | The input ends in the middle of a sequence.
@@ -66,18 +72,50 @@ data Step
 -- With @final = True@ no more input is coming, so an incomplete sequence is
 -- interpreted literally (a lone ESC becomes the Esc key).
 decodeKeys :: Bool -> ByteString -> ([Key], ByteString)
-decodeKeys final = go []
+decodeKeys final bs = let (events, rest) = decodeInput final bs in (mapMaybe key events, rest)
+  where
+    key = \case
+      EvKey k -> Just k
+      _ -> Nothing
+
+-- | Decode keys and bracketed pastes ('EvPaste'). A paste whose end marker
+-- has not arrived is incomplete even when @final@: the rest of it is
+-- still coming.
+decodeInput :: Bool -> ByteString -> ([Event], ByteString)
+decodeInput final = go []
   where
     go acc bs = case decodeOne final bs of
-      Decoded k rest -> go (k : acc) rest
+      Decoded k rest -> go (EvKey k : acc) rest
+      Pasted t rest -> go (EvPaste t : acc) rest
       Skipped rest -> go acc rest
       Incomplete -> (reverse acc, bs)
       End -> (reverse acc, B.empty)
 
+-- | Bracketed paste (@ESC [ ? 2004 h@, "Him.Terminal.Raw") wraps pasted
+-- text in these.
+pasteStart, pasteEnd :: ByteString
+pasteStart = "\ESC[200~"
+pasteEnd = "\ESC[201~"
+
+-- | The text between the markers, with line breaks made @\\n@ (terminals
+-- send @\\r@).
+decodePaste :: ByteString -> Step
+decodePaste bs =
+  let body = B.drop (B.length pasteStart) bs
+      (text, after) = B.breakSubstring pasteEnd body
+   in if B.null after
+        then Incomplete
+        else Pasted (newlines (decodeUtf8With lenientDecode text)) (B.drop (B.length pasteEnd) after)
+  where
+    newlines = T.replace "\r" "\n" . T.replace "\r\n" "\n"
+
 decodeOne :: Bool -> ByteString -> Step
 decodeOne final bs = case B.uncons bs of
   Nothing -> End
-  Just (0x1b, rest) -> decodeEscape final rest
+  Just (0x1b, rest)
+    | pasteStart `B.isPrefixOf` bs -> decodePaste bs
+    | not final, B.isPrefixOf bs pasteStart -> Incomplete
+    | otherwise -> decodeEscape final rest
   Just (b, rest)
     | b < 0x80 -> Decoded (controlOrAscii b) rest
     | otherwise -> decodeUtf8Char final bs
@@ -108,6 +146,8 @@ decodeEscape final rest = case B.uncons rest of
     Decoded k r -> Decoded (withMod Alt k) r
     Skipped r -> Skipped r
     Incomplete -> Incomplete
+    -- Not reached: a paste starts with ESC, which is handled above.
+    Pasted {} -> Decoded (plain KEsc) rest
     End -> Decoded (plain KEsc) B.empty
 
 -- | @ESC [ params final@. Parameter bytes are 0x30-0x3f, the final byte is

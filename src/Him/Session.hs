@@ -39,7 +39,8 @@ import Him.Actions.File qualified as File
 import Him.Actions.Register qualified as Register
 import Him.Actions.Motion qualified as Motion
 import Him.Actions.Picker qualified as Picker
-import Him.Actions.CommandLine (liveCompletions)
+import Him.Actions.CommandLine (cmdlineInsert, liveCompletions)
+import Him.Edit (insertAtHead, pasteBefore)
 import Him.Actions.Jump qualified as Jump
 import Him.Actions.Syntax qualified as Syntax
 import Him.Info (commandMenuName, refreshInfo)
@@ -115,6 +116,9 @@ handle config (EvJob result) = do
     toOwner key event =
       let (owner, name) = T.breakOn ":" key
        in mapM_ (\p -> plEvent p (event (T.drop 1 name))) [p | p <- cfgPlugins config, plName p == owner]
+handle config (EvPaste text) = do
+  paste text
+  afterKey config
 handle config (EvKey key) =
   gets edCanvas >>= \case
     -- An open canvas has every key (ADR plugin-canvas).
@@ -124,6 +128,25 @@ handle config (EvKey key) =
       -- command's, not the keymap's.
       awaited <- Motion.awaitedKey key
       if awaited then afterKey config else keyThroughKeymap config key
+
+-- | Pasted text (bracketed paste) goes in as it is: in insert mode at each
+-- cursor, without auto-pairs or auto-indent; on the @:@ line and in a
+-- picker's query as one line; in normal and select mode before each
+-- selection, which it becomes, as Helix does. A canvas ignores it.
+paste :: T.Text -> Command.EditorM ()
+paste text = do
+  ed <- get
+  let oneLine = T.map (\c -> if c == '\n' || c == '\t' then ' ' else c) (T.dropWhileEnd (== '\n') text)
+  case edMode ed of
+    _ | isJust (edCanvas ed) || T.null text -> pure ()
+    Insert -> do
+      modify' (\e -> e {edCompletion = Nothing})
+      Command.edit (insertAtHead text)
+    CmdLine -> mapM_ cmdlineInsert (T.unpack oneLine)
+    Picking -> mapM_ Picker.pickerInsert (T.unpack oneLine)
+    Normal -> Command.edit (pasteBefore text)
+    Select -> Command.edit (pasteBefore text)
+    _ -> pure ()
 
 -- | Note a typed key for @.@ and for a macro being recorded (keys being
 -- replayed are not noted again). When the command is complete (and any

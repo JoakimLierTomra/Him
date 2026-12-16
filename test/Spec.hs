@@ -20,6 +20,7 @@ import Test.PluginCanvas
 import Test.Grammar
 import Test.Indent
 import Test.Grep
+import Test.Editing
 
 main :: IO ()
 main = do
@@ -46,9 +47,11 @@ main = do
   grammars <- grammarIO
   indent <- indentTests
   grepIO <- grepTests
+  paste <- pasteTests
   runTests
     [ group "Him.Key" keyTests
     , group "Him.Terminal.Input.decodeKeys" decodeTests
+    , group "bracketed paste, through the session" paste
     , group "Him.Buffer" bufferTests
     , group "Him.Buffer (randomized against a list model)" ropeModelTests
     , group "Him.Buffer.changeBetween" changeTests

@@ -31,7 +31,8 @@ import Him.Json qualified as J
 import Him.Key
 import Him.Keymap
 import Him.Position (Pos (..))
-import Him.Terminal.Input (decodeKeys)
+import Him.Terminal.Input (decodeInput, decodeKeys)
+import Him.Event (Event (..))
 import Data.Text qualified as T
 import Test.Harness
 import Test.Util
@@ -71,6 +72,14 @@ decodeTests =
   , test "lone ESC on timeout is Esc" (assertEqual ([plain KEsc], "") (decodeKeys True "\ESC"))
   , test "partial CSI waits" (assertEqual ([ch 'a'], "\ESC[1;") (decodeKeys False "a\ESC[1;"))
   , test "partial utf-8 waits" (assertEqual ([], "\226\130") (decodeKeys False "\226\130"))
+  , test "a bracketed paste is one event, line breaks as \\n" $
+      assertEqual ([EvKey (ch 'a'), EvPaste "x(\n  y\nz", EvKey (ch 'b')], "") (decodeInput False "a\ESC[200~x(\r  y\r\nz\ESC[201~b")
+  , test "a paste without its end waits, even on a timeout" $
+      assertEqual ([], "\ESC[200~abc") (decodeInput True "\ESC[200~abc")
+  , test "a paste's start marker split across reads waits" $
+      assertEqual ([], "\ESC[20") (decodeInput False "\ESC[20")
+  , test "a paste keeps escapes and UTF-8 inside it" $
+      assertEqual ([EvPaste "\ESC[Aæ"], "") (decodeInput False "\ESC[200~\ESC[A\195\166\ESC[201~")
   ]
   where
     ch = plain . KChar
