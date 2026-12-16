@@ -5,12 +5,17 @@ What him builds into its binary for syntax highlighting (`docs/adr/grammar-setup
 - `grammars.toml`: the tree-sitter grammars `him --grammar` can fetch and build, each
   with its repository and the pinned revision.
 - `queries/*/highlights.scm`: the highlight query of each language.
+- `themes/*.toml`: Helix's themes (`docs/adr/helix-themes.md`), with
+  `themes/licenses/` holding those that have a licence of their own (MIT, Unlicense).
+  Themes under the GPL are left out, because they would make him's binary GPL.
 
 Both come from the [Helix](https://github.com/helix-editor/helix) editor: the
-`[[grammar]]` entries of its `languages.toml` and its `runtime/queries`, at the commit
-in `HELIX-VERSION`. They are the Helix project's work, under the Mozilla Public
-License 2.0 (`queries/LICENSE`), and stay under it here: changes to these files are
-MPL-2.0 as well. The rest of him is BSD-3-Clause.
+`[[grammar]]` entries of its `languages.toml`, its `runtime/queries` and its
+`runtime/themes`, at the commit in `HELIX-VERSION`. They are the Helix project's
+work, under the Mozilla Public License 2.0 (`queries/LICENSE`, `themes/LICENSE`),
+except the themes with a file in `themes/licenses/`, which are under that. They stay
+under those licences here, and changes to these files are too. The rest of him is
+BSD-3-Clause.
 
 The grammars themselves are not in this repository: each one is fetched from its own
 repository, under its own licence.

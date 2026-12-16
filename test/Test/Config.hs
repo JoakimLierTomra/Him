@@ -2,6 +2,7 @@
 module Test.Config
   ( userConfigTests
   , themeTests
+  , builtinThemeTests
   , pluginTests
   , remapTests
   , rebindTests
@@ -26,7 +27,9 @@ import Him.Document
 import Him.Editor
 import Him.Event (Event (..))
 import Him.Ex (ExCommand (..))
-import System.Directory (getTemporaryDirectory)
+import System.Directory (createDirectoryIfMissing, getTemporaryDirectory)
+import Him.Embedded (embeddedThemes)
+import Him.Theme.Load (loadThemeFrom, themeNamesIn)
 import Him.Options
 import Him.Picker
 import Him.Effect (Effect (..))
@@ -101,6 +104,41 @@ userConfigTests =
         (Left ["editor.tab-width must be a whole number, at least 1", "editor.line-number must be one of \"absolute\", \"relative\", \"off\"", "editor.search.smart-case must be true or false", "unknown setting editor.search.fuzzy (known in [editor.search]: smart-case, wrap-around, highlight)"])
         (parseUserConfig "[editor]\ntab-width = 0\nline-number = \"roman\"\n[editor.search]\nsmart-case = 1\nfuzzy = true\n")
   ]
+
+-- | The themes built into him (Helix's), and files in front of them.
+builtinThemeTests :: IO [Test]
+builtinThemeTests = do
+  let names = Map.keys embeddedThemes
+      warningsOf = either (\e -> [e]) snd
+  loaded <- traverse (\n -> (n,) <$> loadThemeFrom [] True n) names
+  listed <- themeNamesIn []
+  dir <- (<> "/him-test-themes") <$> getTemporaryDirectory
+  createDirectoryIfMissing True dir
+  -- A file replacing a built-in theme, and one tweaking it under its own name.
+  createDirectoryIfMissing True (dir <> "/replace")
+  createDirectoryIfMissing True (dir <> "/tweak")
+  writeFile (dir <> "/replace/onedark.toml") "\"ui.text\" = { fg = \"#010203\" }\n"
+  writeFile (dir <> "/tweak/onedark.toml") "inherits = \"onedark\"\n\"ui.selection\" = { bg = \"#040506\" }\n"
+  replaced <- loadThemeFrom [dir <> "/replace"] True "onedark"
+  tweaked <- loadThemeFrom [dir <> "/tweak"] True "onedark"
+  builtin <- loadThemeFrom [] True "onedark"
+  let style f = fmap (f . fst)
+  pure
+    [ test "Helix's themes are built in" $
+        assertEqual True (length names > 200 && all (`elem` names) ["onedark", "gruvbox", "catppuccin_mocha", "nord"])
+    , test "no GPL theme is built in" $
+        assertEqual [] [n | n <- names, any (`T.isPrefixOf` n) ["modus_", "zenburn"] || "GPL" `T.isInfixOf` (embeddedThemes Map.! n)]
+    , test "every built-in theme loads, with no directories, without warnings" $
+        assertEqual [] [(n, w) | (n, r) <- loaded, let w = warningsOf r, not (null w)]
+    , test "completion lists the built-in themes" $
+        assertEqual True (all (`elem` listed) ("default" : names))
+    , test "a file replaces the built-in theme of its name" $
+        assertEqual (Right (Rgb 1 2 3)) (style (styleFg . themeText) replaced)
+    , test "a file inheriting its own name gets the built-in theme under it" $
+        assertEqual
+          (Right (Rgb 4 5 6), style (styleFg . themeText) builtin)
+          (style (styleBg . themeSelection) tweaked, style (styleFg . themeText) tweaked)
+    ]
 
 themeTests :: [Test]
 themeTests =

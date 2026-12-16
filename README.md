@@ -61,7 +61,8 @@ stack install                # build and install the built binary
 - **Highlighting** with tree-sitter grammars that him fetches and compiles itself:
   run `him --grammar` once (it needs `git` and a C compiler). The highlight queries
   are built into him.
-- **Themes:** any Helix theme (`:theme onedark`), or your own.
+- **Themes:** Helix's themes are built in (`:theme onedark`; `tab` lists them), and you
+  can add your own or any other Helix theme file to `~/.config/him/themes/`.
 - **Plugins**, each of which can be switched off (`[plugins]` in the config,
   `:plugin-disable`):
   - **git:** signs for changed lines; `space g s` stages the selected lines, `space g n` / `space g p`
@@ -113,7 +114,7 @@ test/               the test suite (test/Test/*.hs) with a minimal built-in harn
 bench/              bench.py (vim/helix comparison, Python stdlib only), micro-benchmarks
 dev/                fake-claude: a stand-in for `claude` to check the chat without a model;
                     sync-helix-runtime.py: refresh runtime/ from a Helix checkout
-runtime/            the grammar list and highlight queries built into him (from Helix, MPL-2.0)
+runtime/            the grammar list, highlight queries and themes built into him (from Helix)
 docs/               PLAN.md (decisions, status), adr/, TUTORIAL.md, BENCHMARK.md, ROADMAP.md,
                     PLUGIN-API.md
 ```

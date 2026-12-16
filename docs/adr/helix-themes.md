@@ -3,17 +3,33 @@
 `[editor] theme = "onedark"` in the config, or `:theme <name>` while running (`tab`
 completes the name; `:theme` alone names the current one). Why Helix's format:
 - **The scope names were already Helix's** ([ADR syntax-providers](syntax-providers.md)), so its themes colour him's
-  highlighting as they are. All 219 installed themes load without a warning (checked
-  with a throwaway script).
+  highlighting as they are. Every built-in theme loads without a warning (a test
+  checks it).
 - **Users can switch editors** without redoing their colours, and write their own the
   same way.
 
 How it works:
-- **Lookup:** a theme is `<name>.toml` in `themes/` next to the config file, then in each
-  runtime directory's `themes/` (`Him.Paths.themeDirs`), and the first match wins.
-  `default` is built in (`Him.Theme.defaultThemeText`, written in the same format), but
-  a file of that name replaces it. A theme that inherits its own name (a user's tweak
-  of a Helix theme) gets the next file of that name.
+- **Helix's themes are built into him** (209 of them, about 0.8 MB), so a new user
+  needs no other editor, as with the queries ([ADR grammar-setup](grammar-setup.md)):
+  - `dev/sync-helix-runtime.py` copies them into `runtime/themes/` from the Helix
+    commit in `runtime/HELIX-VERSION`, and `Him.Embedded.embeddedThemes` builds them in
+    with Template Haskell. The map is lazy: only a theme that is used gets unpacked.
+  - **Licences.** Most are Helix's MPL-2.0 (`runtime/themes/LICENSE`); about 30 are MIT
+    (one Unlicense), and their licence files are kept in `runtime/themes/licenses/`. All
+    of these may sit in a BSD-3-Clause binary.
+  - **GPL themes are left out:** built in, they would make every him binary GPL. The
+    script skips a theme whose licence file or `# License:` line is the GPL, one adapted
+    from the same upstream theme as such a theme (`# Adapted from URL`), and one that
+    inherits a skipped theme. At this commit that is zenburn and the 8 Modus themes
+    (`modus_operandi*`, `modus_vivendi*`). A user can still put their files in
+    `~/.config/him/themes/`.
+- **Lookup:** a theme is `<name>.toml` in `themes/` next to the config file, then in
+  `$HIM_RUNTIME/themes/` and `~/.config/him/runtime/themes/` (`Him.Paths.themeDirs`),
+  then the built-in themes; the first match wins. Helix's own runtime directories are
+  no longer searched. `default` is him's own (`Him.Theme.defaultThemeText`, written in
+  the same format), but a file of that name replaces it. A theme that inherits its own
+  name (a user's tweak of a Helix theme) gets the next one of that name, which may be
+  the built-in one. `:theme` completion lists the files and the built-in themes.
 - **Format (`Him.Theme`, pure):**
   - `inherits`: the child's entries replace the parent's whole, palettes merge by name,
     and the merged palette colours both, as Helix does.

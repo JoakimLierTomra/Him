@@ -15,6 +15,9 @@ extra-source-files:
 - runtime/grammars.toml
 - runtime/queries/*/highlights.scm
 - runtime/queries/LICENSE
+- runtime/themes/*.toml
+- runtime/themes/LICENSE
+- runtime/themes/licenses/*
 - runtime/HELIX-VERSION
 - README.md
 - CHANGELOG.md

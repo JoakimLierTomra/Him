@@ -31,7 +31,8 @@ him --grammar build [--force] [NAME...]
   Haskell (`Him.Embedded.TH`; `template-haskell` is a boot library). A
   `queries/LANG/highlights.scm` in a runtime directory replaces the built-in one, and
   `; inherits:` is resolved the same way for each inherited language. Helix's runtime
-  directories are no longer searched for queries; they still are for themes.
+  directories are no longer searched for queries. Themes followed later, the same
+  way ([ADR helix-themes](helix-themes.md)).
 - **Updating** is a maintainer's job: `dev/sync-helix-runtime.py HELIX_CHECKOUT`
   regenerates the list and the queries from a Helix commit (recorded in
   `runtime/HELIX-VERSION`). Users never need Helix.

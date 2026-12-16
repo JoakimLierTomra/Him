@@ -2,7 +2,6 @@
 -- runtime directories (grammars, queries, Helix's themes).
 module Him.Paths
   ( configPath
-  , runtimeDirs
   , ownRuntimeDirs
   , himRuntimeDir
   , themeDirs
@@ -52,21 +51,11 @@ ownRuntimeDirs = do
   home <- either (const "") id <$> try @IOException getHomeDirectory
   pure (filter (not . null) (maybe [] pure env <> [home </> ".config/him/runtime" | not (null home)]))
 
--- | The runtime directories, in order: @$HIM_RUNTIME@, him's own, then
--- Helix's (for its themes).
-runtimeDirs :: IO [FilePath]
-runtimeDirs = do
-  env <- lookupEnv "HIM_RUNTIME"
-  home <- either (const "") id <$> try @IOException getHomeDirectory
-  pure $
-    filter (not . null) $
-      maybe [] pure env
-        <> [home </> ".config/him/runtime", home </> ".config/helix/runtime", "/usr/lib/helix/runtime", "/usr/share/helix/runtime"]
-
--- | Where themes are looked for, first match wins: @themes/@ next to the
--- config file, then each runtime directory's @themes/@ (Helix's themes).
+-- | Where theme files are looked for, first match wins: @themes/@ next to
+-- the config file, then him's runtime directories' @themes/@. The themes
+-- built into him come after these ("Him.Theme.Load").
 themeDirs :: IO [FilePath]
 themeDirs = do
   config <- configPath
-  runtime <- runtimeDirs
+  runtime <- ownRuntimeDirs
   pure ((takeDirectory config </> "themes") : map (</> "themes") runtime)

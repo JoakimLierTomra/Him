@@ -373,8 +373,9 @@ them in the editor.
 
 ## 8. Where to pick up
 
-*Last updated 2026-12-14.* Everything the user asked for so far is done. The latest
-work: the Helix editing gaps (`.`, macros, regex search with `S` / `K` / `D` and
+*Last updated 2026-12-16.* Everything the user asked for so far is done. The latest
+work: Helix's themes built into him, without the GPL ones ([ADR helix-themes](adr/helix-themes.md)), so a new
+install needs no Helix at all. Before that: the Helix editing gaps (`.`, macros, regex search with `S` / `K` / `D` and
 match highlighting, `W B E`, auto-pairs, `C-w` / `C-u`, `C-a` / `C-x`, `z`,
 `soft-wrap`, `:reflow`). Before that: the completion menu behaves as in Helix (nothing selected at first, `tab`
 inserts, `ret` without a selection breaks the line, any other key closes it), and

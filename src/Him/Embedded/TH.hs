@@ -8,6 +8,7 @@
 module Him.Embedded.TH
   ( embedText
   , embedQueries
+  , embedThemes
   ) where
 
 import Control.Monad (filterM)
@@ -18,7 +19,7 @@ import Data.Text.Encoding (decodeUtf8Lenient)
 import Language.Haskell.TH (Exp, Q, listE, litE, runIO, stringL, tupE)
 import Language.Haskell.TH.Syntax (addDependentFile)
 import System.Directory (doesFileExist, listDirectory)
-import System.FilePath ((</>))
+import System.FilePath (dropExtension, takeExtension, (</>))
 
 -- | A UTF-8 file as a 'String' literal.
 embedText :: FilePath -> Q Exp
@@ -35,6 +36,13 @@ embedQueries dir = do
   listE [tupE [litE (stringL lang), litE . stringL =<< runIO (readUtf8 (file lang))] | lang <- langs]
   where
     file lang = dir </> lang </> "highlights.scm"
+
+-- | @[(name, theme file)]@ for each @DIR/NAME.toml@, as 'String' literals.
+embedThemes :: FilePath -> Q Exp
+embedThemes dir = do
+  files <- runIO (sort . filter ((== ".toml") . takeExtension) <$> listDirectory dir)
+  mapM_ (addDependentFile . (dir </>)) files
+  listE [tupE [litE (stringL (dropExtension f)), litE . stringL =<< runIO (readUtf8 (dir </> f))] | f <- files]
 
 readUtf8 :: FilePath -> IO String
 readUtf8 path = T.unpack . decodeUtf8Lenient <$> BS.readFile path

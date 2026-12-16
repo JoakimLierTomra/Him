@@ -29,6 +29,7 @@ main = do
   gitIO <- gitTests
   syntaxIO <- syntaxIOTests
   remapIO <- remapTests
+  builtinThemes <- builtinThemeTests
   treeSitterIO <- treeSitterTests
   lspIO <- lspTests
   completionMenu <- completionMenuTests
@@ -73,6 +74,7 @@ main = do
     , group "Him.Toml" tomlTests
     , group "Him.UserConfig" userConfigTests
     , group "Him.Theme" themeTests
+    , group "the built-in themes" builtinThemes
     , group "plugins" pluginTests
     , group "a remapping config file, through the keys" remapIO
     , group "LSP client (with clangd)" lspIO
