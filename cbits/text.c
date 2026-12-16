@@ -11,6 +11,20 @@
 #include <emmintrin.h>
 #endif
 
+#ifdef __APPLE__
+void *memrchr(const void *s, int c, size_t n) {
+    const unsigned char *p = (const unsigned char *)s;
+    unsigned char uc = (unsigned char)c;
+
+    while (n > 0) {
+        if (p[--n] == uc) {
+            return (void *)(p + n);
+        }
+    }
+    return NULL;
+}
+#endif
+
 /* Number of occurrences of byte b. With SSE2: compare 16 bytes at a time
  * and add the 0/-1 results into byte counters, summed every 255 rounds
  * (before they can overflow) with _mm_sad_epu8. No call per occurrence. */
