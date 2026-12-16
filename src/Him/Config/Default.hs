@@ -166,6 +166,7 @@ normalBindings =
        , ("z k", "scroll_up")
        , ("z down", "scroll_down")
        , ("z up", "scroll_up")
+       , ("Z", "sticky_prefix z")
        , ("C-a", "increment")
        , ("C-x", "decrement")
        , ("esc", "clear_search_highlight")

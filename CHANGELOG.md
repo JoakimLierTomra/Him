@@ -8,6 +8,7 @@ and this project adheres to the
 
 ## Unreleased
 
+- **Sticky view mode `Z`:** as `z`, but the menu stays open after each key (`Z j j j` scrolls three lines); `esc` or a key it does not have closes it. It is the new `sticky_prefix <keys>` action, so any prefix can be made sticky.
 - **Selecting by syntax** (tree-sitter), as in Helix: `A-o` / `A-up` grows each selection to the syntax node around it and `A-i` / `A-down` shrinks it back; `A-n` / `A-p` (`A-right` / `A-left`) select the next / previous sibling node, `A-a` all siblings, `A-I` all children.
 - **Text objects by syntax:** `m i` / `m a` + `f` (function), `t` (type: class, struct…), `a` (argument), `C` (comment), `T` (test), `e` (entry); `m n` / `m p` + the same key select the next / previous one (also `goto_next_function` and the like, to bind). They use Helix's `textobjects.scm`, now built in.
 - **Indentation by syntax:** `ret`, `o` and `O` indent the new line as the language's `indents.scm` (Helix's, built in) says, relative to the line above; Python lines after a block header are indented and lines after `return` dedented. `ret` between brackets puts the closer on its own line.

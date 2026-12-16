@@ -27,6 +27,7 @@ import Control.Monad.IO.Class (liftIO)
 import Him.History (History, Snapshot (..), redo, undo)
 import Him.Editor (Await (..), Editor (..))
 import Him.Mode (Mode (..))
+import Him.Key (parseKeys)
 import Him.Ex (ExArgs (..), ExCommand (..))
 import Him.Options (Options (..))
 import Text.Read (readMaybe)
@@ -106,6 +107,7 @@ actions =
   , simple "redo" GHistory "Redo the last undone change" (history "nothing to redo" redo)
   , action "insert_text" GEditing "Insert text before the selection" (text "text") (edit . insertAtHead)
   , action "set_mode" GModes "Switch to a mode" (choice "mode" [("normal", Normal), ("insert", Insert), ("select", Select)]) setMode
+  , action "sticky_prefix" GMisc "Open a key prefix's menu and keep it open after each key (esc or an unbound key closes it)" (text "keys") stickyPrefix
   , simple "no_op" GMisc "Do nothing (bind a key to this to disable it)" (pure ())
   , simple "suspend" GMisc "Suspend the editor (fg in the shell brings it back)" (request Suspend)
   ]
@@ -191,3 +193,10 @@ insertChar c = autoPairsOn >>= \on -> edit (if on then insertPaired c else inser
 
 modifySelection :: (Document -> Range -> Range) -> EditorM ()
 modifySelection f = modifyDoc (\d -> d {docSelection = mapRanges (f d) (docSelection d)})
+
+-- | @sticky_prefix z@: as if @z@ was typed, and the keymap returns to it after
+-- each command that follows ("Him.Session").
+stickyPrefix :: T.Text -> EditorM ()
+stickyPrefix t = case parseKeys t of
+  Just keys@(_ : _) -> modify' (\e -> e {edPending = keys, edSticky = Just keys})
+  _ -> failWith ("sticky_prefix: not keys: " <> t)

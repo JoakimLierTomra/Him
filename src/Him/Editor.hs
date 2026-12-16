@@ -216,6 +216,9 @@ data Editor = Editor
   , edStatus :: !(Maybe Status)
   , edPending :: ![Key]
   -- ^ Keys of an unfinished key sequence (e.g. the @g@ of @g g@).
+  , edSticky :: !(Maybe [Key])
+  -- ^ A sticky prefix (@Z@ is a sticky @z@): after a key that follows
+  -- it runs, 'edPending' goes back to it, until a key that does not fit.
   , edCount :: !(Maybe Int)
   -- ^ A count typed before a key, e.g. the @5@ of @5 j@.
   , edCmdLine :: !Text
@@ -324,6 +327,7 @@ newEditor size doc =
     , edSize = size
     , edStatus = Nothing
     , edPending = []
+    , edSticky = Nothing
     , edCount = Nothing
     , edCmdLine = ""
     , edCmdCursor = 0

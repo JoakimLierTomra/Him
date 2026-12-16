@@ -176,6 +176,9 @@ integrationTests = do
   scrolledBack <- viewAndLine <$> typeKeys "5 C-e z k" tall
   alignedTop <- viewAndLine <$> typeKeys "2 0 j z t" tall
   alignedBottom <- viewAndLine <$> typeKeys "5 0 j z b" tall
+  stickyScroll <- typeKeys "Z j j j" tall
+  stickyClosed <- typeKeys "Z j j esc j" tall
+  plainZ <- typeKeys "Z esc z j j" tall
   reflowed <- textAfter "aaa bbb ccc ddd\n\neee" "% : r e f l o w space 7 ret"
   reflowDefault <- textAfter (T.unwords (replicate 30 "word")) "% : r e f l o w ret"
   reflowComment <- inFile "a.hs" "  -- aa bb cc dd" "% : r e f l o w space 1 2 ret"
@@ -361,6 +364,9 @@ integrationTests = do
     , test "auto-pairs: brackets and quotes are closed, typed closers stepped over" (assertEqual ["(x)", "()", "", "a'", "[x"] pairs)
     , test "auto-pairs can be switched off" (assertEqual "(" noPairs)
     , test "C-e scrolls, the cursor kept on screen; z k scrolls back" (assertEqual [(5, 8), (4, 8)] [scrolled, scrolledBack])
+    , test "Z keeps the z menu open: Z j j j scrolls three lines" (assertEqual ((3, 6), [plain (KChar 'z')]) (viewAndLine stickyScroll, edPending stickyScroll))
+    , test "esc closes the sticky menu; the next j moves the cursor" (assertEqual ((2, 6), []) (viewAndLine stickyClosed, edPending stickyClosed))
+    , test "after a closed Z, z is not sticky" (assertEqual ((1, 5), []) (viewAndLine plainZ, edPending plainZ))
     , test "z t and z b put the cursor's line at the top and bottom (but scrolloff)" (assertEqual [(17, 20), (50 - 22 + 3 + 1, 50)] [alignedTop, alignedBottom])
     , test ":reflow wraps paragraphs to a width" (assertEqual "aaa bbb\nccc ddd\n\neee" reflowed)
     , test ":reflow without a width uses text-width (80)" (assertEqual (T.intercalate "\n" [T.unwords (replicate 16 "word"), T.unwords (replicate 14 "word")]) reflowDefault)

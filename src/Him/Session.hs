@@ -17,7 +17,7 @@ import Control.Monad (forM_, unless, when)
 import Control.Monad.Trans.State.Strict (get, gets, modify')
 import Data.Map.Strict qualified as Map
 import Data.Char (digitToInt, isDigit)
-import Data.List (partition)
+import Data.List (isPrefixOf, partition)
 import Data.Maybe (fromMaybe, isJust, isNothing)
 import Data.Set qualified as Set
 import Data.IntSet qualified as IntSet
@@ -225,7 +225,16 @@ keyThroughKeymap config key = do
         _ -> modeKeymap
       setPending ks = modify' (\e -> e {edPending = ks})
       clearCount = modify' (\e -> e {edCount = Nothing})
-  when (null pending) $ modify' (\e -> e {edStatus = Nothing})
+  when (null pending) $ modify' (\e -> e {edStatus = Nothing, edSticky = Nothing})
+  let sticky = case edSticky ed of
+        Just p | not (null pending), p `isPrefixOf` pending -> Just p
+        _ -> Nothing
+      -- After a command, a sticky prefix is pending again, unless the
+      -- command left the mode or waits for a key.
+      restick = forM_ sticky $ \p -> do
+        e <- get
+        when (edMode e == edMode ed && isNothing (edAwait e) && null (edPending e)) $
+          modify' (\e' -> e' {edPending = p, edSticky = Just p})
   replay <- case countDigit ed keymap key of
     Just n -> False <$ modify' (\e -> e {edCount = Just n})
     Nothing -> case resolve keymap keys of
@@ -238,6 +247,7 @@ keyThroughKeymap config key = do
           _ -> boundRun bound
         -- A register chosen with " is for this one command.
         when (isJust (edSelectedRegister ed)) $ modify' (\e -> e {edSelectedRegister = Nothing})
+        restick
         pure False
       NoMatch
         -- A started sequence that does not go on, of keys that mean
@@ -250,6 +260,7 @@ keyThroughKeymap config key = do
             pure True
         | otherwise -> do
             setPending []
+            modify' (\e -> e {edSticky = Nothing})
             clearCount
             modify' (\e -> e {edSelectedRegister = Nothing})
             -- Only a key typed on its own falls back (a failed chord is dropped).

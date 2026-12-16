@@ -196,7 +196,7 @@ themeTests =
 pluginTests :: [Test]
 pluginTests =
   [ test "a plugin switched off has no actions, keys or : commands; user keys to it are left out" $
-      let c = either (error . T.unpack) id $ configWith (Set.fromList ["git"]) (Map.fromList [(Normal, [("Z", "goto_definition"), ("Y", "goto_next_change")])])
+      let c = either (error . T.unpack) id $ configWith (Set.fromList ["git"]) (Map.fromList [(Normal, [("A-q", "goto_definition"), ("Y", "goto_next_change")])])
           normal = Map.findWithDefault emptyKeymap Normal (cfgKeymaps c)
           found ks = case resolve normal (fromMaybe [] (parseKeys ks)) of
             Found _ -> True
@@ -205,7 +205,7 @@ pluginTests =
             (Nothing, True, [False, False, True, True], False, ["git"])
             ( fmap actName (lookupAction "goto_definition" (cfgActions c))
             , isJust (lookupAction "git_stage_file" (cfgActions c))
-            , map found ["g d", "Z", "space g n", "Y"]
+            , map found ["g d", "A-q", "space g n", "Y"]
             , any (("lsp-info" `elem`) . exNames) (cfgExCommands c)
             , map plName (cfgPlugins c)
             )

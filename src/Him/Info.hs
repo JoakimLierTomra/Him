@@ -49,7 +49,7 @@ keyInfo config ed = do
   sub <- lookupPrefix keymap pending
   pure
     InfoBox
-      { infoTitle = fromMaybe (showKeys pending) (Map.lookup pending names)
+      { infoTitle = fromMaybe (showKeys pending) (Map.lookup pending names) <> sticky
       , infoRows = [(showKey k, describe k b) | (k, b) <- children sub]
       , infoPlace = BottomRight
       , infoSelected = Nothing
@@ -57,6 +57,7 @@ keyInfo config ed = do
       }
   where
     pending = edPending ed
+    sticky = maybe "" (const " (sticky)") (edSticky ed)
     names = cfgPrefixNames config
     describe k = \case
       Just bound -> boundDoc (boundInvocation bound)

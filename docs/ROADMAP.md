@@ -67,6 +67,11 @@ Each item is a few hours at most and needs no new architecture.
   ([ADR suspend](adr/suspend.md)) so sudo can ask for a password.
 - `:goto <n>` as the long name of A1, for the command palette.
 
+### A5. sticky z menu after Z
+
+Done: `Z` (`sticky_prefix z`) opens the `z` menu and keeps it open after each key, as
+in Helix; `esc` or a key it does not have closes it.
+
 ---
 
 ## Phase B: shell integration (Kakoune / Helix pipes)
