@@ -8,7 +8,7 @@ and this project adheres to the
 
 ## Unreleased
 
-- `make gui` / `make run-gui ARGS=<files>` build (and run) `him-gui` with SDL3, or SDL2 when pkg-config finds no SDL3; `HIM_SDL=sdl3|sdl2` chooses.
+- `make gui` / `make run-gui ARGS=<files>` / `make install-gui` build (and run, or install) `him-gui` with SDL3, or SDL2 when pkg-config finds no SDL3; `HIM_SDL=sdl3|sdl2` chooses.
 - `him-gui` is built with SDL3; `--flag him:sdl2` builds it with SDL2 where there is no SDL3. The packages use SDL3 where the system has it (ADR sdl-frontend).
 - `him-gui`: typing text with `HIM_GUI_KEYS` no longer crashes on sdl2-compat (SDL3).
 - **Packages:** `packaging/debian/build-deb.sh` and `packaging/arch/PKGBUILD` build `him` and `him-gui` packages with the tree-sitter grammars (`HIM_GRAMMARS` picks them) and desktop entries. him also loads grammars from `/usr/lib/him/runtime` (ADR packaging).

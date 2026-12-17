@@ -34,6 +34,7 @@ stack install                # build and install the built binary
 ```sh
 make gui                                     # builds him-gui with SDL3, or SDL2 if pkg-config finds no SDL3
 make run-gui ARGS=<files>                    # builds and runs it (HIM_SDL=sdl3 or sdl2 to choose)
+make install-gui                             # installs him and him-gui (into ~/.local/bin)
 stack build --flag him:gui                   # by hand: SDL3
 stack build --flag him:gui --flag him:sdl2   # by hand: SDL2 (libsdl2-dev)
 stack exec him-gui -- <files>

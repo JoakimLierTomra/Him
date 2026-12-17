@@ -1,4 +1,4 @@
-.PHONY: build run install gui run-gui test bench bench-report watch ghci fmt lint clean
+.PHONY: build run install gui run-gui install-gui check-sdl test bench bench-report watch ghci fmt lint clean
 
 HS_DIRS := src app test
 
@@ -18,10 +18,16 @@ run:
 install:
 	stack install
 
-gui:
+check-sdl:
 	@case "$(HIM_SDL)" in sdl3|sdl2) ;; *) echo "HIM_SDL must be sdl3 or sdl2, not $(HIM_SDL)"; exit 1 ;; esac
-	@echo "Building him-gui with $(HIM_SDL)"
+	@echo "him-gui with $(HIM_SDL)"
+
+gui: check-sdl
 	stack build $(GUI_FLAGS)
+
+# Installs him and him-gui into stack's local bin (~/.local/bin).
+install-gui: check-sdl
+	stack install $(GUI_FLAGS)
 
 # Usage: make run-gui ARGS=path/to/file
 run-gui: gui
