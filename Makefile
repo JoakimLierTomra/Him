@@ -1,4 +1,4 @@
-.PHONY: build run test bench bench-report watch ghci fmt lint clean
+.PHONY: build run install test bench bench-report watch ghci fmt lint clean
 
 HS_DIRS := src app test
 
@@ -8,6 +8,10 @@ build:
 # Usage: make run ARGS=path/to/file
 run:
 	stack run him -- $(ARGS)
+
+# Installs him into stack's local bin (~/.local/bin).
+install:
+	stack install
 
 test:
 	stack test
