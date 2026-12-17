@@ -10,7 +10,8 @@ This is the living design document for **him**. It is updated at the end of ever
 him is a modal text editor for the terminal, inspired by Helix and Vim.
 
 Goals:
-- **Terminal only.** It draws with ANSI escape sequences in raw mode. There is no GUI.
+- **Terminal first.** It draws with ANSI escape sequences in raw mode. There is no GUI
+  yet, but the terminal is one front end behind an interface ([ADR ui-layering](adr/ui-layering.md)).
 - **Selection-first editing (Helix-style).** You select, then act (`w` then `d`, not `dw`).
 - **Few dependencies.** Only GHC boot libraries; nothing from Hackage.
 - **Modular and easy to extend.** Adding a command, a keybinding, or a UI component
@@ -106,6 +107,7 @@ there are no numbers, so branches that add decisions do not conflict.
 - [prompt-input](adr/prompt-input.md): Prompts edit at a cursor, remember what was typed, and list completions as you type
 - [syntax-tree](adr/syntax-tree.md): The editor asks the syntax tree directly: selecting by syntax, text objects, indentation from `indents.scm`
 - [files-changed-on-disk](adr/files-changed-on-disk.md): Files changed on disk are noticed by polling their stamps; `:w` does not overwrite them
+- [ui-layering](adr/ui-layering.md): An editor core, a grid renderer and front ends, kept apart by a test; the terminal is one front end
 
 ## 4. Module map
 
@@ -384,7 +386,8 @@ them in the editor.
 ## 8. Where to pick up
 
 *Last updated 2026-12-16.* Everything the user asked for so far is done. The latest
-work: selecting and indenting by syntax ([ADR syntax-tree](adr/syntax-tree.md): `A-o` / `A-i` / `A-n` / `A-p`, `m i f`,
+work: the UI split towards other front ends ([ADR ui-layering](adr/ui-layering.md):
+`Him.Viewport`, `Him.Style`, `Him.Frontend`, the layering test). Before that: selecting and indenting by syntax ([ADR syntax-tree](adr/syntax-tree.md): `A-o` / `A-i` / `A-n` / `A-p`, `m i f`,
 `m n f`, `indents.scm`), files changed on disk ([ADR files-changed-on-disk](adr/files-changed-on-disk.md)), bracketed
 paste, `&`. Before that: Helix's themes built into him, without the GPL ones ([ADR helix-themes](adr/helix-themes.md)), so a new
 install needs no Helix at all. Before that: the Helix editing gaps (`.`, macros, regex search with `S` / `K` / `D` and
@@ -438,6 +441,8 @@ clipboard, picker actions, the jumplist and global search.
      left them for later).
   6. Global search ([ADR global-search](adr/global-search.md)): regex patterns (with item 1), searching open buffers'
      unsaved text, and highlighting the match in the list and preview.
+  7. A second front end on `Him.Frontend` (a grid GUI, or one in another process over
+     JSON); for native widgets, a view model ([ADR ui-layering](adr/ui-layering.md)).
 - **Known issues:**
   - Zero-width combining characters are treated as width 1; case-insensitive search
     folds ASCII letters only.
