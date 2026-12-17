@@ -24,6 +24,7 @@ import Him.Repl (ReplConfig (..))
 import Him.Chat (ChatConfig (..), ChatEvent (..), ChatProvider (..), ChatSession (..))
 import Him.Config (Config (..))
 import Him.Repl.Process (ReplProcess, interruptRepl, sendRepl, startRepl, stopRepl)
+import Him.Term.Pty (Pty, resizePty, startPty, stopPty, writePty)
 import Him.Lsp.State (ServerInfo)
 import Control.Exception (IOException, bracket, bracket_, finally, try)
 import Data.ByteString qualified as BS
@@ -66,6 +67,8 @@ data Runtime = Runtime
   -- when the config is reloaded ('reconfigure').
   , rtRepls :: MVar (Map Int ReplProcess)
   -- ^ Running REPLs, by the id of their buffer.
+  , rtTerms :: MVar (Map Int Pty)
+  -- ^ Terminals' shells, by the id of their buffer.
   , rtChats :: MVar (Map Int ChatEntry)
   -- ^ Chat sessions, by chat buffer.
   , rtServers :: MVar (Map Text (MVar (Either Text (Server, ServerInfo))))
@@ -88,13 +91,14 @@ newRuntime config post = do
   sessions <- newMVar Map.empty
   configRef <- newIORef config
   replProcesses <- newMVar Map.empty
+  terms <- newMVar Map.empty
   chats <- newMVar Map.empty
   servers <- newMVar Map.empty
   processes <- newMVar Map.empty
   timers <- newMVar Map.empty
   searches <- newMVar (0, 1)
   missing <- newIORef Set.empty
-  pure (Runtime post jobs (cfgSyntaxProviders config) sessions configRef replProcesses chats servers processes timers searches missing)
+  pure (Runtime post jobs (cfgSyntaxProviders config) sessions configRef replProcesses terms chats servers processes timers searches missing)
 
 -- | Use another config's tables from now on (after a reload; running
 -- servers and REPLs keep running).
@@ -170,6 +174,19 @@ perform rt = \case
   ReplSend doc asCode text -> withRepl rt doc (\rp -> sendRepl rp asCode text)
   ReplInterrupt doc -> withRepl rt doc interruptRepl
   ReplStop doc -> modifyMVar (rtRepls rt) (\m -> pure (Map.delete doc m, Map.lookup doc m)) >>= mapM_ stopRepl
+  TermStart doc program dir size -> do
+    -- Started at once (like a REPL), so keys typed right after reach it.
+    modifyMVar (rtTerms rt) (\m -> pure (Map.delete doc m, Map.lookup doc m)) >>= mapM_ stopPty
+    let post = rtPost rt . EvJob
+    -- Kept locked while it starts, so a shell that ends at once is
+    -- forgotten after it was put in (not before).
+    modifyMVar_ (rtTerms rt) $ \m ->
+      startPty program [] dir size (post . TermOutput doc) (\why -> modifyMVar_ (rtTerms rt) (pure . Map.delete doc) >> post (TermExited doc why)) >>= \case
+        Left e -> m <$ post (TermExited doc e)
+        Right pty -> pure (Map.insert doc pty m)
+  TermSend doc bytes -> Map.lookup doc <$> readMVar (rtTerms rt) >>= mapM_ (`writePty` bytes)
+  TermResize doc size -> Map.lookup doc <$> readMVar (rtTerms rt) >>= mapM_ (`resizePty` size)
+  TermStop doc -> modifyMVar (rtTerms rt) (\m -> pure (Map.delete doc m, Map.lookup doc m)) >>= mapM_ stopPty
   LspStopAll -> do
     stopped <- modifyMVar (rtServers rt) (\servers -> pure (Map.empty, Map.elems servers))
     mapM_ (\started -> tryReadMVar started >>= mapM_ (either (const (pure ())) (stopServer . fst))) stopped
@@ -226,10 +243,11 @@ cancelChatIn rt doc =
 withRepl :: Runtime -> Int -> (ReplProcess -> IO ()) -> IO ()
 withRepl rt doc k = Map.lookup doc <$> readMVar (rtRepls rt) >>= mapM_ k
 
--- | Stop every language server and REPL (when the editor quits).
+-- | Stop every language server, REPL and terminal (when the editor quits).
 shutdown :: Runtime -> IO ()
 shutdown rt = do
   readMVar (rtRepls rt) >>= mapM_ stopRepl
+  readMVar (rtTerms rt) >>= mapM_ stopPty
   readMVar (rtProcesses rt) >>= mapM_ (stopSpawned . snd)
   readMVar (rtTimers rt) >>= mapM_ killThread
   readMVar (rtChats rt) >>= mapM_ (sessClose . ceSession)

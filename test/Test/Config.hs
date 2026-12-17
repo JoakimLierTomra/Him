@@ -68,7 +68,7 @@ userConfigTests =
           assertEqual (Right defaultServers) (cfgServers <$> applyUserConfig uc)
   , test "unknown sections, modes and settings are reported, all of them" $
       assertEqual
-        (Left ["unknown section [keyz] (known: editor, keys, language-server, repl, chat, plugins)", "unknown setting editor.tabs (known in [editor]: scrolloff, show-hidden-files, tab-width, expand-tab, line-number, cursorline, rulers, clipboard-provider, escape-timeout, soft-wrap, auto-pairs, auto-reload, text-width)", "unknown mode [keys.nromal] (known: normal, select, insert, command, picker, directory, completion, repl, chat)"])
+        (Left ["unknown section [keyz] (known: editor, keys, language-server, repl, chat, plugins)", "unknown setting editor.tabs (known in [editor]: scrolloff, show-hidden-files, tab-width, expand-tab, line-number, cursorline, rulers, clipboard-provider, escape-timeout, soft-wrap, auto-pairs, auto-reload, text-width)", "unknown mode [keys.nromal] (known: normal, select, insert, command, picker, directory, completion, repl, chat, terminal, terminal-normal)"])
         (parseUserConfig "[keyz]\n[editor]\ntabs = 2\n[keys.nromal]\n")
   , test "a binding must be an action in quotes" $
       assertEqual (Left ["keys.normal.j: the value must be an action in quotes, e.g. \"move_line_down\""]) (parseUserConfig "[keys.normal]\nj = 5\n")
@@ -211,7 +211,7 @@ pluginTests =
             )
   , test "[plugins] switches plugins off; unknown names are errors" $
       assertEqual
-        (Right (Set.fromList ["chat", "command-menu", "git", "repl"]), Left ["unknown plugin gti (known: chat, command-menu, git, lsp, magit, recent-files, repl, tetris, wordcount)"])
+        (Right (Set.fromList ["chat", "command-menu", "git", "repl", "terminal"]), Left ["unknown plugin gti (known: chat, command-menu, git, lsp, magit, recent-files, repl, terminal, tetris, wordcount)"])
         (enabledPlugins <$> parseUserConfig "[plugins]\nlsp = false\n", parseUserConfig "[plugins]\ngti = false\n")
   , test "without sign-drawing plugins the gutter has no sign lane" $
       let ed = (newEditor (5, 40) (newDocument Nothing (buf "hello"))) {edSignLane = False}

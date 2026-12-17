@@ -31,6 +31,8 @@ gutterWidth :: Editor -> Int
 gutterWidth ed = case docKind (edDoc ed) of
   -- The chat has no line numbers: a column for its bars (ADR chat-panel).
   ChatDoc _ -> 1
+  -- A terminal's screen takes the whole width (ADR terminal).
+  TermDoc _ -> 0
   _ -> signLane ed + numbers + 1
   where
     numbers = case optLineNumbers (edOptions ed) of

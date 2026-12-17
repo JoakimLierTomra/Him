@@ -27,6 +27,7 @@ import Him.Indent (IndentHint, noHint)
 import Him.Lsp.State (DocLsp (..))
 import Him.Repl (ReplState (..))
 import Him.Chat (ChatState (..))
+import Him.Term (TermState, termName)
 import Him.Syntax (SyntaxInfo, noSyntax)
 import Him.Position (Pos (..))
 import Him.Selection (Range (..), Selection, mapRanges, point, single)
@@ -52,6 +53,9 @@ data DocKind
     ChatDoc !ChatState
   | -- | Read-only text a plugin shows, by name (ADR plugin-api).
     ScratchDoc !Text
+  | -- | The on-board terminal: a shell's screen and scrollback (see
+    -- "Him.Term").
+    TermDoc !TermState
   deriving stock (Eq, Show)
 
 data DirEntry = DirEntry
@@ -60,8 +64,8 @@ data DirEntry = DirEntry
   }
   deriving stock (Eq, Show)
 
--- | Directory listings and plugins' scratch buffers cannot be edited or
--- written.
+-- | Directory listings, plugins' scratch buffers and terminals cannot be
+-- edited or written (typing in a terminal goes to its shell).
 isReadOnly :: Document -> Bool
 isReadOnly d = case docKind d of
   DirectoryDoc _ -> True
@@ -69,6 +73,7 @@ isReadOnly d = case docKind d of
   TextDoc -> False
   ReplDoc _ -> False
   ChatDoc _ -> False
+  TermDoc _ -> True
 
 data Document = Document
   { docId :: !Int
@@ -142,6 +147,7 @@ displayName d = case docKind d of
   ReplDoc rs -> "[repl: " <> rsLanguage rs <> "]"
   ChatDoc _ -> "[chat]"
   ScratchDoc name -> "[" <> name <> "]"
+  TermDoc ts -> termName ts
   _ -> maybe "[scratch]" T.pack (docPath d)
 
 -- | A new text and selection as one undoable change: the old ones are kept

@@ -64,6 +64,8 @@ data RowKey = RowKey
   -- ^ Plugins' text after the line's end (ADR plugin-building-blocks).
   , rkHighlights :: ![Highlight]
   -- ^ Plugins' colouring of the line (ADR plugin-canvas).
+  , rkTerm :: ![(Int, Int, PackedStyle)]
+  -- ^ A terminal's colours (ADR terminal).
   , rkLook :: !(Int, Int, [Int], [(Int, Int)])
   -- ^ The tab width, the cursor line's kind (0 none, 1 primary, 2
   -- secondary) and the rulers, which @:set@ can change, and the search

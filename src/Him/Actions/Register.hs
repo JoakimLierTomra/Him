@@ -24,7 +24,8 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Him.Action
 import Him.Clipboard (ClipboardKind (..), ClipboardProvider (..), chooseProvider, joinValues)
-import Him.Document (Document (..))
+import Him.Actions.Term (termPaste)
+import Him.Document (DocKind (..), Document (..))
 import Him.Edit (Edit, insertAtHead, pasteAfter, pasteBefore, replaceWith, selectionText)
 import Him.Editor (Await (..), CommandLog (..), Editor (..), InfoBox (..), InfoPlace (..))
 import Him.Key (parseKeys, showKeys)
@@ -148,10 +149,13 @@ useRegister use c
 applyUse :: RegisterUse -> Char -> EditorM ()
 applyUse use c = do
   vs <- getRegister c
+  doc <- getDoc
   case use of
     UseShowRegisters -> popupRegisters
     UseRefresh -> pure ()
     _ | null vs -> failWith ("register " <> T.singleton c <> " is empty")
+    -- A terminal's shell gets what is put (ADR terminal).
+    _ | TermDoc _ <- docKind doc -> termPaste (T.intercalate "\n" vs)
     UsePasteAfter -> eachValue pasteAfter vs
     UsePasteBefore -> eachValue pasteBefore vs
     UseReplace -> eachValue replaceWith vs >> setMode Normal

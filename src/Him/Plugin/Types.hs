@@ -95,7 +95,7 @@ newtype PluginCommand s = PluginCommand (Ctx s -> ExCommand)
 -- | Documents are known by their id.
 type BufferId = Int
 
-data BufferKind = TextBuffer | DirectoryBuffer | ReplBuffer | ChatBuffer | ScratchBuffer
+data BufferKind = TextBuffer | DirectoryBuffer | ReplBuffer | ChatBuffer | ScratchBuffer | TerminalBuffer
   deriving stock (Eq, Show)
 
 -- | What a plugin sees of a buffer.

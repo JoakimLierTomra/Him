@@ -31,6 +31,7 @@ import Him.GitState (SignKind (..))
 import Him.Lsp.State (ShownDiagnostic (..), shownDiagnosticsIn)
 import Him.Terminal.Ansi (Style (..), defaultStyle, packStyle, patchStyle, unpackStyle)
 import Him.Selection
+import Him.Term (termLineStyles)
 import Him.TextWidth (displayCol, glyphs, isWide, layoutLine)
 import Him.View (View (..))
 import Him.PluginUI (Annotation (..), Face (..), Highlight (..), annotationsIn, highlightsIn)
@@ -177,7 +178,7 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
           remember (copyCells (prevRowOf screenRow) screenRow (rectCol rect) (rectWidth rect) p f)
       | otherwise = remember (putCells screenRow (rectCol rect) visible f)
       where
-        key = RowKey line text spans cursors rowLeft (rectCol rect) (rectWidth rect) cls syntax [(a, b, sevRank sev) | (a, b, sev) <- underlines] annotations highlights (tabWidth, lineKind, rulers, matches)
+        key = RowKey line text spans cursors rowLeft (rectCol rect) (rectWidth rect) cls syntax [(a, b, sevRank sev) | (a, b, sev) <- underlines] annotations highlights termStyles (tabWidth, lineKind, rulers, matches)
         -- The last search's matches, under the selection.
         matches = maybe [] (`lineMatches` text) searchNeedle
         matchedAt i = any (\(a, b) -> a <= i && i < b) matches
@@ -191,8 +192,12 @@ drawTextArea theme focused prev ed rect frame0 = foldl' drawDisplayRow frame0 (z
         syntax = IntMap.findWithDefault [] line (siSpans (docSyntax doc))
         -- The syntax style of each highlighted span, under the selection;
         -- plugins' highlights go over the syntax's.
+        termStyles = case docKind doc of
+          TermDoc ts -> termLineStyles ts line
+          _ -> []
         syntaxStyles =
-          [(hlFrom h, hlTo h, over (faceStyle theme (hlFace h)) base) | h <- highlights]
+          [(a, b, over (unpackStyle s) base) | (a, b, s) <- termStyles]
+            <> [(hlFrom h, hlTo h, over (faceStyle theme (hlFace h)) base) | h <- highlights]
             <> [(lsStart sp, lsEnd sp, over st base) | sp <- syntax, Just st <- [scopeStyle theme (lsScope sp)]]
             <> [(a, b, over (inlineStyle k) base) | cls == 4, (a, b, k) <- inlineSpans text]
         syntaxAt i = case [st | (a, b, st) <- syntaxStyles, a <= i, i < b] of

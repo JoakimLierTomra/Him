@@ -65,6 +65,7 @@ library:
   - unix
   c-sources:
   - cbits/winsize.c
+  - cbits/pty.c
   - cbits/text.c
   - cbits/ts_runtime.c
   - cbits/ts_shim.c

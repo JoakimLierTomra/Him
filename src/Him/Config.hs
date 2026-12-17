@@ -138,6 +138,7 @@ inheritsFrom = \case
   Completing -> Just Insert
   Repl -> Just Insert
   Chat -> Just Insert
+  TerminalNormal -> Just Normal
   _ -> Nothing
 
 -- | The key hints of a config's keymaps (again after they change).

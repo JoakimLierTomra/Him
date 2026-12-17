@@ -46,6 +46,7 @@ import Him.Actions.Window qualified as Window
 import Him.Actions.Match qualified as Match
 import Him.Actions.SyntaxTree qualified as SyntaxTree
 import Him.Actions.Repl qualified as Repl
+import Him.Actions.Term qualified as Term
 import Him.Actions.Chat qualified as Chat
 import Him.Chat (ChatProvider)
 import Him.Chat.Anthropic (anthropicProvider)
@@ -60,7 +61,7 @@ import Him.Syntax.TreeSitter (treeSitter)
 -- | Every plugin there is (ADR git-and-lsp-as-plugins): the built-in ones, then the contrib
 -- collection (ADR plugin-api), in the order their hooks run.
 plugins :: [Plugin]
-plugins = [Git.gitPlugin, Lsp.lspPlugin, Repl.replPlugin, Chat.chatPlugin, CommandLine.commandMenuPlugin] <> contribPlugins
+plugins = [Git.gitPlugin, Lsp.lspPlugin, Repl.replPlugin, Term.termPlugin, Chat.chatPlugin, CommandLine.commandMenuPlugin] <> contribPlugins
 
 -- | All of them switched on (the default).
 allPlugins :: Set.Set Text
@@ -442,6 +443,8 @@ ctrlW = Key (KChar 'w') (Set.singleton Ctrl)
 
 -- | Unbound printable characters are typed in insert and command mode.
 fallback :: Mode -> Key -> Maybe (EditorM ())
+-- Typing in a terminal: every key the mode does not bind goes to the shell.
+fallback Terminal key = Just (Term.termKey key)
 fallback mode (Key (KChar c) mods)
   | Set.null (Set.delete Shift mods) = case mode of
       Insert -> Just (Edit.insertChar c)

@@ -14,6 +14,7 @@ module Him.Effect
   , RegisterUse (..)
   ) where
 
+import Data.ByteString (ByteString)
 import Data.Sequence (Seq)
 import Data.Text (Text)
 import Data.IntMap.Strict (IntMap)
@@ -71,6 +72,14 @@ data Effect
     ReplSend !Int !Bool !Text
   | ReplInterrupt !Int
   | ReplStop !Int
+  | -- | Start a shell on a pseudo-terminal for a terminal buffer: the
+    -- buffer's id, the program, the directory, the size (rows, columns).
+    TermStart !Int !FilePath !FilePath !(Int, Int)
+  | -- | Bytes for a terminal's shell (keys, pastes, answers).
+    TermSend !Int !ByteString
+  | TermResize !Int !(Int, Int)
+  | -- | Hang up a terminal's shell.
+    TermStop !Int
   | -- | Send a chat buffer's conversation to the chat provider (a request
     -- already running for it is cancelled).
     ChatSend !Int !ChatRequest
@@ -187,6 +196,10 @@ data JobResult
     ChatReply !Int !ChatEvent
   | -- | It stopped (or could not start), and why.
     ReplExited !Int !Text
+  | -- | Output from a terminal's shell.
+    TermOutput !Int !Text
+  | -- | The shell ended (or could not start), and why.
+    TermExited !Int !Text
   | -- | A file read for the preview, or why not.
     PreviewLoaded !FilePath !(Either Text Buffer)
   | -- | The highlighting of a file read for the preview, per line.

@@ -10,7 +10,7 @@ module Him.Render
   , ensureCursorVisible
   ) where
 
-import Him.Document (Document (..))
+import Him.Document (DocKind (..), Document (..))
 import Him.Editor (Editor (..), reviewFor, windowBoxes, windowEditor)
 import Data.Maybe (isJust)
 import Him.Window (Box (..))
@@ -69,7 +69,10 @@ ensureCursorVisible ed = ed {edView = extraRows (unwrapped (scrollToCursor (heig
   where
     r = layoutText (layout ed)
     height = rectHeight r
-    scrolloff = optScrolloff (edOptions ed)
+    -- A terminal's screen ends at the window's bottom (ADR terminal).
+    scrolloff = case docKind (edDoc ed) of
+      TermDoc _ -> 0
+      _ -> optScrolloff (edOptions ed)
     wrapping = optSoftWrap (edOptions ed)
     line = posLine (rangeHead (primary (docSelection (edDoc ed))))
     cursor = (line, if wrapping then 0 else cursorDisplayCol ed)

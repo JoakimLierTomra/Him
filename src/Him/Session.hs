@@ -33,7 +33,8 @@ import Him.EditorM (failWith, request)
 import Him.EditorM qualified as Command
 import Him.Config (Config (..), Plugin (..), pluginOn)
 import Him.Config.Default (configWithPlugins, defaultPluginsOf, plugins)
-import Him.Document (Document (..), newDocument)
+import Him.Document (DocKind (..), Document (..), newDocument)
+import Him.Actions.Term qualified as Term
 import Him.History qualified as History
 import Him.Actions.File qualified as File
 import Him.Actions.Register qualified as Register
@@ -141,6 +142,7 @@ paste text = do
   let oneLine = T.map (\c -> if c == '\n' || c == '\t' then ' ' else c) (T.dropWhileEnd (== '\n') text)
   case edMode ed of
     _ | isJust (edCanvas ed) || T.null text -> pure ()
+    _ | TermDoc _ <- docKind (edDoc ed) -> Term.termPaste text
     Insert -> do
       modify' (\e -> e {edCompletion = Nothing})
       Command.edit (insertAtHead text)
@@ -185,7 +187,7 @@ logged key run =
             && isNothing (edAwait e)
             && isNothing (edCount e)
             && isNothing (edSelectedRegister e)
-            && edMode e `elem` [Normal, Select, Directory]
+            && edMode e `elem` [Normal, Select, Directory, Terminal]
 
 -- | A key while a plugin's canvas is open: its keymap's bindings run;
 -- other keys go to the plugin as 'PE.CanvasKey', except an unbound @esc@,
@@ -380,6 +382,10 @@ runEffects config = go (8 :: Int)
       ReplSend {} -> pure ()
       ReplInterrupt _ -> pure ()
       ReplStop _ -> pure ()
+      TermStart {} -> pure ()
+      TermSend _ _ -> pure ()
+      TermResize _ _ -> pure ()
+      TermStop _ -> pure ()
       ChatSend {} -> pure ()
       ChatCancel _ -> pure ()
       ProcessStart {} -> pure ()
@@ -428,7 +434,7 @@ countDigit ed keymap key = case key of
     | Set.null mods
     , isDigit c
     , null (edPending ed)
-    , keymapMode ed `elem` [Normal, Select, Directory]
+    , keymapMode ed `elem` [Normal, Select, Directory, TerminalNormal]
     , c /= '0' || isJust (edCount ed)
     , NoMatch <- resolve keymap [key] ->
         Just (min maxCount (maybe 0 (* 10) (edCount ed) + digitToInt c))

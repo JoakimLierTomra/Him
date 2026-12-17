@@ -391,6 +391,7 @@ startPrompt kind t e =
 keymapMode :: Editor -> Mode
 keymapMode ed = case (edMode ed, docKind (edDoc ed)) of
   (Normal, DirectoryDoc _) -> Directory
+  (Normal, TermDoc _) -> TerminalNormal
   (Insert, _) | Just _ <- edCompletion ed -> Completing
   (Insert, ReplDoc _) -> Repl
   (Insert, ChatDoc _) -> Chat

@@ -110,6 +110,8 @@ modeSections =
   , ("completion", Completing)
   , ("repl", Repl)
   , ("chat", Chat)
+  , ("terminal", Terminal)
+  , ("terminal-normal", TerminalNormal)
   ]
 
 -- | Read the config file; a missing file is an empty config.
@@ -422,6 +424,8 @@ defaultConfigTextFor every =
       Directory -> "   # in a directory listing; also every normal-mode key"
       Repl -> "   # insert mode in a REPL buffer; also every insert-mode key"
       Chat -> "   # insert mode in the chat buffer; also every insert-mode key"
+      Terminal -> "   # typing in a terminal; other keys go to the shell"
+      TerminalNormal -> "   # normal mode in a terminal buffer; also every normal-mode key"
       Completing -> "   # insert mode with the completion menu open; also every insert-mode key"
       _ -> ""
     describe inv = case parseInvocation inv >>= \i -> maybe (Left "") Right (lookupAction (invAction i) registry) of

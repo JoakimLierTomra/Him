@@ -178,6 +178,8 @@ fromScopes name scopes =
             Completing -> ("completion", "insert")
             Repl -> ("repl", "insert")
             Chat -> ("chat", "insert")
+            Terminal -> ("terminal", "insert")
+            TerminalNormal -> ("terminal-normal", "normal")
        in statusLine `patchStyle` fromMaybe (get ("ui.statusline." <> base)) (exact ("ui.statusline." <> own))
     gitSign kind staged =
       let scope = case kind of

@@ -85,6 +85,9 @@ readOnlyMessage =
       open <- keyHint Directory "directory_open"
       up <- keyHint Directory "directory_parent"
       pure ("a directory listing is read-only (" <> open <> " opens an entry, " <> up <> " goes up)")
+    TermDoc _ -> do
+      typing <- keyHint TerminalNormal "terminal_type"
+      pure ("a terminal's output is read-only (" <> typing <> " types at the prompt)")
     _ -> pure "this buffer is read-only"
 
 info :: Text -> EditorM ()

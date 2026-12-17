@@ -26,6 +26,12 @@ data Mode
     Repl
   | -- | Insert mode in a chat buffer: a keymap layer (@ret@ sends).
     Chat
+  | -- | Typing in the on-board terminal: keys go to the shell (ADR
+    -- terminal).
+    Terminal
+  | -- | Normal mode in a terminal buffer: a keymap layer, for moving over
+    -- (and copying) its output.
+    TerminalNormal
   deriving stock (Eq, Ord, Show, Enum, Bounded)
 
 -- | Short label for the status line.
@@ -40,3 +46,5 @@ modeLabel = \case
   Completing -> "INS"
   Repl -> "INS"
   Chat -> "INS"
+  Terminal -> "TRM"
+  TerminalNormal -> "NOR"

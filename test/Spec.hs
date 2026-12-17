@@ -15,6 +15,7 @@ import Test.Register
 import Test.Jump
 import Test.Chat
 import Test.Repl
+import Test.Terminal
 import Test.PluginApi
 import Test.PluginCanvas
 import Test.Grammar
@@ -43,6 +44,7 @@ main = do
   jump <- jumpTests
   chat <- chatTests
   repl <- replTests
+  terminal <- terminalTests
   pluginApi <- pluginApiTests
   pluginCanvas <- pluginCanvasTests
   grammars <- grammarIO
@@ -109,6 +111,7 @@ main = do
     , group "AI chat (scripted provider; nothing live)" chat
     , group "windows (splits)" windows
     , group "REPL" repl
+    , group "terminal" terminal
     , group "plugin building blocks (ADR plugin-building-blocks)" pluginApi
     , group "highlights, buffer keys, canvases, timers (ADR plugin-canvas)" pluginCanvas
     , group "keys through the default config" integration

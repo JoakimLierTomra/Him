@@ -81,6 +81,7 @@ there are no numbers, so branches that add decisions do not conflict.
 - [module-names](adr/module-names.md): Module names say what modules hold (2026-10-02)
 - [window-splits](adr/window-splits.md): Splits are a tree of windows; the focused one is the editor's state
 - [repl](adr/repl.md): A REPL is a buffer with a process behind it (the `repl` plugin)
+- [terminal](adr/terminal.md): A terminal is a buffer kept by an emulator, with a typing mode (the `terminal` plugin)
 - [per-key-work](adr/per-key-work.md): Per-key work follows what is visible or settled (2026-10-02)
 - [match-mode](adr/match-mode.md): Match mode, as in Helix
 - [ai-chat](adr/ai-chat.md): An AI chat, with edits approved in the editor
@@ -170,6 +171,7 @@ Pure modules are marked *(pure)*.
 | `Him.Diff`, `Him.GitState`, `Him.Git` | Line diffs, a document's git state and signs *(pure)*; running git ([ADR git](adr/git.md)). |
 | `Him.Lsp.*` | The LSP client: protocol, state, sync, edits *(pure)*, server processes, the server table ([ADR lsp-client](adr/lsp-client.md)). |
 | `Him.Repl`, `Him.Repl.Process` | REPL config and state *(pure)*; the process ([ADR repl](adr/repl.md)). |
+| `Him.Vt`, `Him.Term`, `Him.Term.Pty` | The xterm emulator, a terminal buffer's state and keys *(pure)*; the shell on a PTY (`cbits/pty.c`) ([ADR terminal](adr/terminal.md)). |
 | `Him.Review` | Reviewing proposed changes: approve / deny one change, the change at a line, the rows a text area shows (header, removed lines) ([ADR change-review](adr/change-review.md)) *(pure)*. |
 | `Him.Chat`, `Him.Chat.Tools`, `Him.Chat.Anthropic`, `Him.Chat.ClaudeCode`, `Him.Mcp` | The chat provider interface (sessions) and state, the model's tools and pending edits *(pure)*; the Claude API provider over curl ([ADR ai-chat](adr/ai-chat.md)); the Claude Code provider and the MCP bridge (`him --mcp-bridge`) that serves him's tools to it ([ADR claude-code-provider](adr/claude-code-provider.md)). |
 
@@ -263,6 +265,8 @@ Each milestone ends with something runnable, and with this file updated.
   keys, `:vsplit`, `:hsplit` ([ADR window-splits](adr/window-splits.md)).
 - [x] **REPL plugin.** `:repl`, `space e` (send the selection), `space E`
   (reload), reload on save, typing in the REPL buffer ([ADR repl](adr/repl.md)).
+- [x] **Terminal plugin.** `$SHELL` on a PTY in a split, `space t`, a typing mode
+  and normal mode over the output ([ADR terminal](adr/terminal.md)).
 - [x] **Match mode.** `m m`, `m s`, `m r`, `m d`, `m i`, `m a`; `I` and `A` ([ADR match-mode](adr/match-mode.md)).
 - [x] **AI chat plugin.** A chat beside the code; the model's edits wait for
   approval in the editor ([ADR ai-chat](adr/ai-chat.md)).

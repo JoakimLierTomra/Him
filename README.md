@@ -81,6 +81,12 @@ stack install                # build and install the built binary
     `space e` sends the selection, and saving reloads. Like the chat, it is a
     transcript: only the input after the prompt can change, but you can select and
     yank anywhere.
+  - **terminal:** `space t` opens your `$SHELL` beside the file (or goes to it, and
+    back again); `:terminal [beside|below|here]` opens another. Keys go to the shell;
+    `esc` (or `C-q`, which full-screen programs do not get either) stops typing, so
+    you can move over the output, search it and yank it like any text. `i` / `a` /
+    `ret` type at the prompt again, `p` pastes into the shell. Colours, full-screen
+    programs (`less`, `htop`, editors) and 10 000 lines of scrollback work.
   - **chat:** `space c c` opens an AI chat beside the code. By default it runs
     through Claude Code (`claude`, with your login), which gets him's file tools over
     MCP. `provider = "anthropic"` in `[chat]` uses the API with `ANTHROPIC_API_KEY`

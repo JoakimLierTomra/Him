@@ -248,6 +248,7 @@ info d =
         ReplDoc _ -> ReplBuffer
         ChatDoc _ -> ChatBuffer
         ScratchDoc _ -> ScratchBuffer
+        TermDoc _ -> TerminalBuffer
     , biLanguage = siLanguage (docSyntax d)
     , biDirty = docDirty d
     , biLineCount = Buffer.lineCount (docBuffer d)

@@ -124,6 +124,8 @@ cursorKindFor o = \case
   Completing -> optCursorInsert o
   Repl -> optCursorInsert o
   Chat -> optCursorInsert o
+  Terminal -> optCursorInsert o
+  TerminalNormal -> optCursorNormal o
   Select -> optCursorSelect o
   CmdLine -> optCursorCommand o
   Picking -> optCursorCommand o
