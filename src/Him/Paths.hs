@@ -16,8 +16,8 @@ import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
 import Him.Embedded (embeddedThemes)
-import System.Directory (getHomeDirectory, listDirectory)
-import System.Environment (lookupEnv)
+import System.Directory (canonicalizePath, getHomeDirectory, listDirectory)
+import System.Environment (getExecutablePath, lookupEnv)
 import System.FilePath (dropExtension, takeDirectory, takeExtension, (</>))
 
 -- | Where the config file is: @$HIM_CONFIG@, @$XDG_CONFIG_HOME/him/config.toml@
@@ -51,12 +51,24 @@ himRuntimeDir =
     _ -> (</> ".config/him/runtime") <$> getHomeDirectory
 
 -- | The runtime directories with files made for him (grammars it built,
--- queries the user put there), in order: @$HIM_RUNTIME@, then him's own.
+-- queries the user put there), in order: @$HIM_RUNTIME@, him's own, then
+-- the installed ones ('installedRuntimeDirs').
 ownRuntimeDirs :: IO [FilePath]
 ownRuntimeDirs = do
   env <- lookupEnv "HIM_RUNTIME"
   home <- either (const "") id <$> try @IOException getHomeDirectory
-  pure (filter (not . null) (maybe [] pure env <> [home </> ".config/him/runtime" | not (null home)]))
+  installed <- installedRuntimeDirs
+  pure (nub (filter (not . null) (maybe [] pure env <> [home </> ".config/him/runtime" | not (null home)] <> installed)))
+
+-- | Where a package installs grammars (ADR packaging): @lib/him/runtime@
+-- under the prefix him runs from (@/usr/bin/him@ gives
+-- @/usr/lib/him/runtime@), then @/usr/local@'s and @/usr@'s, which a
+-- personal build (@him --rebuild@, run from the state directory) needs.
+installedRuntimeDirs :: IO [FilePath]
+installedRuntimeDirs = do
+  exe <- either (const Nothing) Just <$> try @IOException (canonicalizePath =<< getExecutablePath)
+  let prefix = takeDirectory . takeDirectory <$> exe
+  pure (nub (maybe [] (\p -> [p </> "lib/him/runtime"]) prefix <> ["/usr/local/lib/him/runtime", "/usr/lib/him/runtime"]))
 
 -- | Where theme files are looked for, first match wins: @themes/@ next to
 -- the config file, then him's runtime directories' @themes/@. The themes

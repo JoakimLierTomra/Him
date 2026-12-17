@@ -25,7 +25,9 @@ him --grammar build [--force] [NAME...]
   `NAME.so` gets a `NAME.rev` with the revision it was built from, so running
   `him --grammar` again only builds what changed (`--force` builds anyway).
 - **RUNTIME** is `$HIM_RUNTIME` or `~/.config/him/runtime`. Grammars are only loaded
-  from there (`Him.Paths.ownRuntimeDirs`).
+  from there (`Him.Paths.ownRuntimeDirs`), then from where a package installs the
+  ones it built: `<prefix>/lib/him/runtime` next to the binary, `/usr/local/lib/him/runtime`
+  or `/usr/lib/him/runtime` ([ADR packaging](packaging.md)).
 - **Queries are built into him.** Every `highlights.scm` from Helix (341 languages,
   about 0.7 MB) is in `runtime/queries/`, embedded at compile time with Template
   Haskell (`Him.Embedded.TH`; `template-haskell` is a boot library). A

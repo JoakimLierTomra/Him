@@ -1,0 +1,32 @@
+# Builds him from this checkout's committed HEAD:
+#   cd packaging/arch && makepkg -si
+# HIM_GIT picks another source ("git+https://github.com/joakimol/him.git"),
+# HIM_GRAMMARS the grammars ("all", "none" or names; see packaging/build.sh).
+# Building needs the network: stack fetches GHC, him --grammar the grammars.
+pkgname=him
+pkgver=0.1.0.0.r0.g0000000
+pkgrel=1
+pkgdesc="A modal, selection-first text editor, with tree-sitter grammars"
+arch=(x86_64 aarch64)
+url="https://github.com/joakimol/him"
+license=(BSD-3-Clause)
+depends=(glibc gmp gcc-libs)
+optdepends=('git: him --grammar (fetch grammars)' 'gcc: him --grammar (build grammars)' 'stack: him --rebuild (personal builds)')
+makedepends=(git stack gcc)
+options=(!debug !lto)
+source=("him::${HIM_GIT:-git+file://$(cd "$startdir/../.." && pwd)}")
+sha256sums=(SKIP)
+
+pkgver() {
+  cd him
+  printf "%s.r%s.g%s" "$(sed -n 's/^version: *//p' package.yaml)" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+  "$srcdir/him/packaging/build.sh" "$srcdir/him" "$srcdir/out"
+}
+
+package() {
+  "$srcdir/him/packaging/stage.sh" "$srcdir/him" "$srcdir/out" him "$pkgdir"
+  install -Dm644 "$srcdir/him/LICENSE" "$pkgdir/usr/share/licenses/him/LICENSE"
+}

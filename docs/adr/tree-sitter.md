@@ -18,7 +18,8 @@
   may keep the old pointer. Helix's `haskell.so` (GCC 16) corrupted the heap on ordinary
   files. This was reproduced in plain C and located with AddressSanitizer
   (`scanner.c:651`, `advance`). 168 of 198 grammar sources here use that `array.h`.
-  So only grammars from `$HIM_RUNTIME` or `~/.config/him/runtime` are loaded, and
+  So only grammars from `$HIM_RUNTIME` or `~/.config/him/runtime` (and a package's
+  `/usr/lib/him/runtime`, [ADR packaging](packaging.md)) are loaded, and
   him compiles them itself with `-O2 -fno-strict-aliasing`; 299 of 301 built here.
   Where the sources come from, and the queries, is [ADR grammar-setup](grammar-setup.md)
   (`him --grammar`).

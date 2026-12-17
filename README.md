@@ -113,6 +113,10 @@ Change a setting for the current session only:
 - `:set rulers [80, 120]` (also `:set cursorline=true`)
 - `:toggle cursorline` switches a flag, or steps through a choice.
 
+Packages: `packaging/debian/build-deb.sh` builds `.deb`s and `packaging/arch/PKGBUILD`
+Arch packages of `him`, with the grammars and a desktop entry (so launchers
+such as rofi list it); see [packaging/README.md](packaging/README.md).
+
 Debug logging: set the `HIM_LOG` env var.
 
 ## Layout
@@ -125,6 +129,7 @@ test/               the test suite (test/Test/*.hs) with a minimal built-in harn
 bench/              bench.py (vim/helix comparison, Python stdlib only), micro-benchmarks
 dev/                fake-claude: a stand-in for `claude` to check the chat without a model;
                     sync-helix-runtime.py: refresh runtime/ from a Helix checkout
+packaging/          .deb and Arch packages (build-deb.sh, PKGBUILD), desktop entries
 runtime/            the grammar list, highlight queries and themes built into him (from Helix)
 docs/               PLAN.md (decisions, status), adr/, TUTORIAL.md, BENCHMARK.md, ROADMAP.md,
                     PLUGIN-API.md

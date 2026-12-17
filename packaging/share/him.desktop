@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=him
+GenericName=Text Editor
+Comment=Edit text with selections first, in a terminal
+Exec=him %F
+TryExec=him
+Icon=utilities-terminal
+Terminal=true
+Categories=Utility;TextEditor;Development;ConsoleOnly;
+Keywords=text;editor;helix;modal;
+MimeType=text/plain;text/x-csrc;text/x-chdr;text/x-c++src;text/x-haskell;text/x-python;text/x-shellscript;text/markdown;application/json;application/toml;
+StartupNotify=false

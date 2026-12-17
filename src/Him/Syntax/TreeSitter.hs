@@ -4,7 +4,8 @@
 --
 -- The runtime is vendored C (@cbits/tree-sitter@). Grammars are compiled
 -- shared objects that @him --grammar@ builds into @$HIM_RUNTIME@ or
--- @~/.config/him/runtime@ (@grammars/NAME.so@), loaded at run time. Their
+-- @~/.config/him/runtime@ (@grammars/NAME.so@; packages install them in
+-- @/usr/lib/him/runtime@), loaded at run time. Their
 -- @highlights.scm@ queries are built into him ("Him.Embedded"); a
 -- @queries/LANG/highlights.scm@ in one of those directories replaces one.
 module Him.Syntax.TreeSitter
@@ -137,7 +138,8 @@ start language = case grammarFor "tree-sitter" language of
 
 -- | The directory with the grammar's shared object. Only grammars built
 -- for him are loaded (@$HIM_RUNTIME@ or @~/.config/him/runtime@, filled by
--- @him --grammar@): prebuilt ones from other editors may be miscompiled
+-- @him --grammar@, then a package's @/usr/lib/him/runtime@): prebuilt ones
+-- from other editors may be miscompiled
 -- (see "Him.GrammarBuild").
 findRuntime :: Text -> IO (Maybe FilePath)
 findRuntime name = do
