@@ -24,7 +24,7 @@ import Him.Repl (ReplConfig (..))
 import Him.Chat (ChatConfig (..), ChatEvent (..), ChatProvider (..), ChatSession (..))
 import Him.Config (Config (..))
 import Him.Repl.Process (ReplProcess, interruptRepl, sendRepl, startRepl, stopRepl)
-import Him.Term.Pty (Pty, resizePty, startPty, stopPty, writePty)
+import Him.Term.Pty (Pty, ptyProcess, resizePty, startPty, stopPty, writePty)
 import Him.Lsp.State (ServerInfo)
 import Control.Exception (IOException, bracket, bracket_, finally, try)
 import Data.ByteString qualified as BS
@@ -183,7 +183,7 @@ perform rt = \case
     modifyMVar_ (rtTerms rt) $ \m ->
       startPty program [] dir size (post . TermOutput doc) (\why -> modifyMVar_ (rtTerms rt) (pure . Map.delete doc) >> post (TermExited doc why)) >>= \case
         Left e -> m <$ post (TermExited doc e)
-        Right pty -> pure (Map.insert doc pty m)
+        Right pty -> Map.insert doc pty m <$ post (TermStarted doc (ptyProcess pty))
   TermSend doc bytes -> Map.lookup doc <$> readMVar (rtTerms rt) >>= mapM_ (`writePty` bytes)
   TermResize doc size -> Map.lookup doc <$> readMVar (rtTerms rt) >>= mapM_ (`resizePty` size)
   TermStop doc -> modifyMVar (rtTerms rt) (\m -> pure (Map.delete doc m, Map.lookup doc m)) >>= mapM_ stopPty

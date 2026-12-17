@@ -18,10 +18,14 @@ import Him.Editor
 import Him.Event (Event (..))
 import Him.Key (parseKeys)
 import Him.Mode (Mode (..))
+import Him.Position (Pos (..))
+import Him.Selection (Range (..), point, primary, single)
 import Him.Session (handleEvent)
 import Him.Term
 import Him.Vt qualified as Vt
+import System.Directory (createDirectoryIfMissing, getTemporaryDirectory)
 import System.Environment (setEnv)
+import System.FilePath ((</>))
 import Test.Harness
 import Test.Util
 
@@ -54,6 +58,25 @@ terminalTests = do
   deleted <- typeKeys "x d" left
   back <- typeKeys "space t" left
   again <- typeKeys "space t" back
+  tmp <- getTemporaryDirectory
+  let dir = tmp </> "him-terminal-enter"
+  createDirectoryIfMissing True (dir </> "sub")
+  writeFile (dir </> "f.txt") "one\ntwo\nthree\n"
+  let chars t = T.intercalate " " [if c == ' ' then "space" else T.singleton c | c <- T.unpack t]
+      -- The cursor on a word of the output's last line that has it.
+      onWord w ed =
+        let d = edDoc ed
+            b = docBuffer d
+            hits = [(l, T.length pre) | l <- [0 .. B.lineCount b - 1], let (pre, post) = T.breakOn w (B.lineAt l b), not (T.null post)]
+         in case reverse hits of
+              (l, c) : _ -> ed {edDoc = d {docSelection = single (point (Pos l (c + 1)))}}
+              [] -> error ("not in the output: " <> show w)
+      outputHas t = T.isInfixOf t . T.replace ("echo " <> t) "" . termText
+  listed <- settle' (outputHas "sub f.txt:2:3") =<< typeKeys (chars ("cd " <> T.pack dir <> "; echo sub f.txt:2:3") <> " ret") echoed
+  browsing <- typeKeys "C-q" listed
+  openedFile <- typeKeys "ret" (onWord "f.txt:2:3" browsing)
+  cdTyped <- settle' (T.isInfixOf "cd sub" . termText) =<< typeKeys "ret" (onWord "sub f" browsing)
+  inSub <- settle' (outputHas "/him-terminal-enter/sub\n") =<< typeKeys (chars "echo $PWD" <> " ret") cdTyped
   let scrolled = run (3, 10) ["1\r\n2\r\n3\r\n4\r\n5"]
       alt = run (3, 10) ["main", "\ESC[?1049h", "full", "\ESC[?1049l"]
       replied = Vt.takeReplies (run (5, 10) ["ab\ESC[6n"])
@@ -96,6 +119,22 @@ terminalTests = do
         assertEqual (Just "t.txt", True, Terminal) (docPath (edDoc back), isTerm (docKind (edDoc again)), edMode again)
     , test "the terminal's output is read-only (d says how to type)" $
         assertEqual (True, True) (termText deleted == termText left, maybe False (\(Status _ m) -> "types at the prompt" `T.isInfixOf` m) (edStatus deleted))
+    , test "ret on a file in the output opens it at file:line:column" $
+        assertEqual (Just (dir </> "f.txt"), Pos 1 2, Normal) (docPath (edDoc openedFile), rangeHead (primary (docSelection (edDoc openedFile))), edMode openedFile)
+    , test "ret on a directory in the output cds the shell to it, typing again" $
+        assertEqual (Terminal, True) (edMode inSub, outputHas "/him-terminal-enter/sub\n" inSub)
+    , test "the paths a word of output may name" $
+        assertEqual
+          [ [("src/Foo.hs", Just (12, 5)), ("src/Foo.hs:12:5:", Nothing), ("src/Foo.hs:12:5", Nothing)]
+          , [("(src/a.hs),", Nothing), ("(src/a.hs", Nothing), ("src/a.hs", Nothing)]
+          , [("b/x.hs", Nothing), ("x.hs", Nothing)]
+          , []
+          ]
+          [ termPathsAt 3 "  src/Foo.hs:12:5: error:"
+          , termPathsAt 2 "(src/a.hs),"
+          , termPathsAt 0 "b/x.hs"
+          , termPathsAt 1 "a  b"
+          ]
     ]
   where
     v0 = Vt.newVt (3, 10)

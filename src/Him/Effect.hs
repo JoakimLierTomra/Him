@@ -196,6 +196,8 @@ data JobResult
     ChatReply !Int !ChatEvent
   | -- | It stopped (or could not start), and why.
     ReplExited !Int !Text
+  | -- | A terminal's shell runs, with this process id.
+    TermStarted !Int !Int
   | -- | Output from a terminal's shell.
     TermOutput !Int !Text
   | -- | The shell ended (or could not start), and why.

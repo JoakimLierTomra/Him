@@ -84,8 +84,10 @@ stack install                # build and install the built binary
   - **terminal:** `space t` opens your `$SHELL` beside the file (or goes to it, and
     back again); `:terminal [beside|below|here]` opens another. Keys go to the shell;
     `esc` (or `C-q`, which full-screen programs do not get either) stops typing, so
-    you can move over the output, search it and yank it like any text. `i` / `a` /
-    `ret` type at the prompt again, `p` pastes into the shell. Colours, full-screen
+    you can move over the output, search it and yank it like any text. `i` / `a`
+    type at the prompt again, `p` pastes into the shell. `ret` on a path in the
+    output `cd`s the shell to a directory or opens a file (at `file:line:col`);
+    elsewhere it types at the prompt. Colours, full-screen
     programs (`less`, `htop`, editors) and 10 000 lines of scrollback work.
   - **chat:** `space c c` opens an AI chat beside the code. By default it runs
     through Claude Code (`claude`, with your login), which gets him's file tools over

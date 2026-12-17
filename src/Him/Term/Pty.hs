@@ -5,6 +5,7 @@
 -- text; keys are written as the bytes a terminal would send.
 module Him.Term.Pty
   ( Pty
+  , ptyProcess
   , startPty
   , writePty
   , resizePty
@@ -90,6 +91,10 @@ startPty program args dir (rows, cols) output exited = do
                 loop decode'
       _ <- forkIO (loop (TE.streamDecodeUtf8With lenientDecode))
       pure (Right (Pty fd pid open))
+
+-- | The program's process id.
+ptyProcess :: Pty -> Int
+ptyProcess = fromIntegral . ptyPid
 
 -- | Read what is there (blocking); empty at the end (on Linux, reading
 -- the master once the program and its children have closed the terminal

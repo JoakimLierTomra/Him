@@ -15,6 +15,9 @@ module Him.Term
   , termRestarted
   , termReturn
   , termSetReturn
+  , termPid
+  , termSetPid
+  , termPathsAt
   , termSync
   , termCursor
   , termScreenTop
@@ -26,7 +29,7 @@ module Him.Term
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
-import Data.Char (isAsciiLower, isAsciiUpper, ord)
+import Data.Char (isAsciiLower, isAsciiUpper, isDigit, isSpace, ord)
 import Data.Foldable (toList)
 import Data.Maybe (fromMaybe)
 import Data.Sequence (Seq)
@@ -60,6 +63,8 @@ data TermState = TermState
     tsSerial :: !Int
   , -- | The window to go back to (@space t@ from the terminal).
     tsReturn :: !(Maybe Int)
+  , -- | The shell's process id, once it runs.
+    tsPid :: !(Maybe Int)
   }
 
 -- | Documents are compared (e.g. to see whether anything changed); the
@@ -71,7 +76,7 @@ instance Show TermState where
   show ts = "TermState " <> show (tsShell ts) <> " " <> show (tsSerial ts)
 
 newTermState :: Text -> (Int, Int) -> TermState
-newTermState shell size = TermState (Vt.newVt size) shell Nothing 0 0 (Seq.singleton []) 0 Nothing
+newTermState shell size = TermState (Vt.newVt size) shell Nothing 0 0 (Seq.singleton []) 0 Nothing Nothing
 
 -- | The buffer's name: the title the shell set, else the shell's name.
 termName :: TermState -> Text
@@ -102,13 +107,56 @@ termExited why ts = ts {tsExited = Just why, tsSerial = tsSerial ts + 1}
 
 -- | A new shell (of a name) runs in it.
 termRestarted :: Text -> TermState -> TermState
-termRestarted shell ts = ts {tsExited = Nothing, tsShell = shell, tsSerial = tsSerial ts + 1}
+termRestarted shell ts = ts {tsExited = Nothing, tsShell = shell, tsPid = Nothing, tsSerial = tsSerial ts + 1}
 
 termReturn :: TermState -> Maybe Int
 termReturn = tsReturn
 
 termSetReturn :: Maybe Int -> TermState -> TermState
 termSetReturn w ts = ts {tsReturn = w}
+
+termPid :: TermState -> Maybe Int
+termPid = tsPid
+
+termSetPid :: Int -> TermState -> TermState
+termSetPid pid ts = ts {tsPid = Just pid}
+
+-- | The paths the word at a column of a line of output may name, the
+-- likeliest first, each with the line and column it points at (1-based)
+-- if it ends in @:line@ or @:line:column@ (as compilers' messages do).
+-- Quotes, brackets and trailing punctuation are tried without, and
+-- @a/@ / @b/@ (a diff's sides) without the prefix.
+termPathsAt :: Int -> Text -> [(FilePath, Maybe (Int, Int))]
+termPathsAt col line
+  | T.null word = []
+  | otherwise = dedupe (concatMap located (dedupe (concatMap prefixes (trims word))))
+  where
+    (before, after) = T.splitAt col line
+    stop c = isSpace c || c `elem` ("\"'`<>|" :: String)
+    word
+      | maybe True (stop . fst) (T.uncons after) = T.empty
+      | otherwise = T.takeWhileEnd (not . stop) before <> T.takeWhile (not . stop) after
+    trims w =
+      [ w
+      , T.dropWhileEnd (`elem` (".,;)]}*@=" :: String)) w
+      , T.dropWhile (`elem` ("([{" :: String)) (T.dropWhileEnd (`elem` (".,;:)]}*@=" :: String)) w)
+      ]
+    prefixes w = w : [rest | Just rest <- [T.stripPrefix "a/" w, T.stripPrefix "b/" w]]
+    located w = case reverse (dropEmptyLast (T.splitOn ":" w)) of
+      c : l : rest@(_ : _) | number c, number l -> [(path rest, Just (num l, num c)), plain]
+      l : rest@(_ : _) | number l -> [(path rest, Just (num l, 1)), plain]
+      _ : _ : _ -> [plain, (T.unpack (T.takeWhile (/= ':') w), Nothing)]
+      _ -> [plain]
+      where
+        plain = (T.unpack w, Nothing)
+    dropEmptyLast ps = case reverse ps of
+      "" : rest@(_ : _) -> reverse rest
+      _ -> ps
+    path = T.unpack . T.intercalate ":" . reverse
+    number t = not (T.null t) && T.all isDigit t
+    num t = read (T.unpack t)
+    dedupe :: (Eq a) => [a] -> [a]
+    dedupe = foldr (\x acc -> x : filter (/= x) acc) []
 
 -- | The buffer's line where the screen starts.
 termScreenTop :: TermState -> Int

@@ -12,9 +12,16 @@ current one, and from the terminal goes back to the window it came from.
   and yank.
   - `esc` stops typing, except on the alternate screen, where a full-screen
     program (`less`, `vim`, `htop`) needs it; `C-q` always stops typing.
-  - `i`, `a`, `I`, `A`, `o`, `O` and `ret` type again, wherever the cursor is: the
+  - `i`, `a`, `I`, `A`, `o`, `O` type again, wherever the cursor is: the
     cursor goes back to the shell's. Text cannot be edited anywhere but at the
     prompt, and there it is the shell's line editor that edits it.
+  - `ret` (`terminal_enter`) looks at the word under the cursor, resolved in the
+    shell's working directory (`/proc/<pid>/cwd`, so the runtime reports the
+    shell's pid; elsewhere the editor's directory). A directory: `C-u` and
+    `cd <dir>` go to the shell, and typing goes on. A file: it opens in the window
+    the terminal came from, at `:line:col` if the word ends in one. Quotes,
+    brackets, trailing punctuation and a diff's `a/` / `b/` are tried without.
+    Anything else (or a full-screen program for a directory) types again, as `i`.
   - `p` / `P` (and pasting into the editor) send the text to the shell, bracketed
     when the program asked for it (mode 2004), and go on typing.
 - **The emulator (`Him.Vt`, pure).** A VT/xterm screen: cursor movement, erasing,

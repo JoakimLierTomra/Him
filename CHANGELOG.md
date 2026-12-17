@@ -8,6 +8,7 @@ and this project adheres to the
 
 ## Unreleased
 
+- **Terminal:** `ret` in the output (`terminal_enter`) is aware of what is under the cursor: on a directory the shell `cd`s to it (and you type again), on a file it opens in the window the terminal was opened from, at the line and column of `file:line:col` (compiler messages, `grep -n`). Paths are resolved in the shell's working directory. Anywhere else it types at the prompt, as before.
 - **Packages:** `packaging/debian/build-deb.sh` and `packaging/arch/PKGBUILD` build a `him` package with the tree-sitter grammars (`HIM_GRAMMARS` picks them) and a desktop entry. him also loads grammars from `/usr/lib/him/runtime` (ADR packaging).
 - Internal: the editor core, rendering and the terminal are separate layers (`Him.Viewport`, `Him.Style`, `Him.Frontend`), checked by a test, so other front ends can be added (ADR ui-layering).
 - **Terminal:** `space t` opens your `$SHELL` in a window beside the file (a real PTY and an xterm emulator), and goes back and forth between them; `:terminal [beside|below|here]` opens another, `:terminal-restart` / `:terminal-stop`. In typing mode (`TRM`, `[keys.terminal]`) every key goes to the shell; `esc` (full-screen programs get it) or `C-q` goes to normal mode (`[keys.terminal-normal]`), where the output is read-only text to move over, search and yank. `i`, `a`, `o`, `ret` type again; `p` and pastes go to the shell.
