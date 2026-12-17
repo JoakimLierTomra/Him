@@ -31,7 +31,7 @@ import Foreign.Ptr (Ptr, plusPtr)
 import Foreign.Storable (peek, pokeElemOff)
 import Him.Event (Event (..))
 import Him.Frontend (Frontend (..), StartFrontend)
-import Him.Frontend.Cells (PaintedCell (..), flagImage, frameDefaults, paintCell)
+import Him.Frontend.Cells (Defaults (..), PaintedCell (..), flagImage, frameDefaults, paintCell)
 import Him.Frontend.SdlKeys (SdlInput (..), sdlInputsFor, translate)
 import Him.Key (parseKeys)
 import Him.Options (Options (..))
@@ -155,7 +155,7 @@ present buffer previous frame = do
             CursorUnderline -> 2
       withArray (concat [map fromIntegral [top, left, h, w] | FrameImage (Rect top left h w) _ _ <- images] <> [0]) $ \rects ->
         withCString (concatMap ((<> "\0") . fiFile) images) $ \paths ->
-          c_present (fromIntegral rows) (fromIntegral cols) base flags (fromIntegral cr) (fromIntegral cc) shape (snd defaults) (fromIntegral (length images)) rects paths
+          c_present (fromIntegral rows) (fromIntegral cols) base flags (fromIntegral cr) (fromIntegral cc) shape (defBg defaults) (fromIntegral (length images)) rects paths
 
 -- | @HIM_GUI_KEYS@ and @HIM_GUI_SCREENSHOT@ (see the module's header).
 testKeys :: IO ()

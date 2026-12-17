@@ -23,6 +23,7 @@ module Him.Theme
   , mergeThemeFiles
   , resolveTheme
   , parseColor
+  , ansiPalette
   , downsample
   , defaultThemeText
   ) where
@@ -153,6 +154,30 @@ parseColor palette = go (3 :: Int)
       , ("light-cyan", Ansi 14)
       , ("white", Ansi 15)
       ]
+
+-- | The terminal's sixteen colours as a theme's palette names them
+-- (@red@, @light-red@ or @bright-red@, …), for a front end that has no
+-- terminal to ask (the GUI). A bright colour the theme leaves out is its
+-- plain one; colours the palette does not name are missing.
+ansiPalette :: ThemeFile -> [(Int, Color)]
+ansiPalette tf =
+  [ (n, c)
+  | (n, names) <- zip [0 ..] slots
+  , c : _ <- [[c | name <- names, Map.member name (tfPalette tf), Just c <- [parseColor (tfPalette tf) name], own c]]
+  ]
+  where
+    hues = ["red", "green", "yellow", "blue", "magenta", "cyan"]
+    slots =
+      [["black"]]
+        <> map pure hues
+        <> [["light-gray", "light-grey", "white"], ["gray", "grey", "bright-black"]]
+        <> [["light-" <> h, "bright-" <> h, h] | h <- hues]
+        <> [["white", "bright-white"]]
+    -- A name the palette maps back to the terminal's colours adds nothing.
+    own = \case
+      Rgb {} -> True
+      Indexed i -> i >= 16
+      _ -> False
 
 -- | For terminals without 24-bit colour: every RGB colour becomes the
 -- closest of the 256-colour palette (its 6×6×6 cube or grey ramp).

@@ -8,6 +8,7 @@ and this project adheres to the
 
 ## Unreleased
 
+- `him-gui` paints the sixteen terminal colours (the on-board terminal's, and themes that use them) as the theme's `[palette]` names them (`red`, `light-red`…), not as stock xterm's.
 - `make gui` / `make run-gui ARGS=<files>` / `make install-gui` build (and run, or install) `him-gui` with SDL3, or SDL2 when pkg-config finds no SDL3; `HIM_SDL=sdl3|sdl2` chooses.
 - `him-gui` is built with SDL3; `--flag him:sdl2` builds it with SDL2 where there is no SDL3. The packages use SDL3 where the system has it (ADR sdl-frontend).
 - `him-gui`: typing text with `HIM_GUI_KEYS` no longer crashes on sdl2-compat (SDL3).

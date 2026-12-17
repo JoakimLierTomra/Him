@@ -25,6 +25,9 @@ data Theme = Theme
   { themeName :: Text
   , themeScopes :: Map Text Style
   -- ^ Every scope's style (Helix's names); see 'scopeStyle'.
+  , themeAnsi :: [(Int, Color)]
+  -- ^ The sixteen colours where the theme's palette names them (see
+  -- 'Him.Theme.ansiPalette'); a front end without a terminal paints them.
   , themeForeground :: Color
   , themeBackground :: Color
   -- ^ The terminal's default colours while him runs (@ui.text@'s
@@ -116,6 +119,7 @@ fromScopes name scopes =
   Theme
     { themeName = name
     , themeScopes = scopes
+    , themeAnsi = []
     , themeForeground = styleFg text
     , themeBackground = styleBg (get "ui.background")
     , themeText = text

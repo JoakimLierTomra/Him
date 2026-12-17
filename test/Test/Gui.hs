@@ -2,6 +2,7 @@
 module Test.Gui (guiTests) where
 
 import Data.Bits (shiftR, (.&.))
+import Data.IntMap.Strict qualified as IntMap
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Him.Frontend.Cells
@@ -9,7 +10,9 @@ import Him.Frontend.SdlKeys
 import Him.Key (Key, parseKey, parseKeys)
 import Him.Render.Frame (Cell (..))
 import Him.Style
+import Him.Theme (ansiPalette)
 import Test.Harness
+import Test.Util (themeFile)
 
 guiTests :: [Test]
 guiTests =
@@ -34,6 +37,13 @@ guiTests =
        in assertEqual
             (True, True, True, fromEnum UnderlineCurl, 0xff0000)
             (has flagBold c, has flagItalic c, has flagStrike c, fromIntegral (pcFlags c `shiftR` underlineShift .&. 7), pcUnderline c)
+  , test "the sixteen colours are the theme's palette's (a bright one falls back to its plain one)" $
+      assertEqual
+        [(1, Rgb 255 0 0), (9, Rgb 255 0 0), (12, Rgb 0 0 255)]
+        (ansiPalette (themeFile "[palette]\nred = \"#ff0000\"\nlight-blue = \"#0000ff\"\ngreen = \"green\"\nfoo = \"#123456\"\n"))
+  , test "a basic colour is painted as the theme gives it, else as xterm's" $
+      let painted st = pcFg (paintCell (Defaults 0xaaaaaa 0x111111 (IntMap.fromList [(1, 0xff5555)])) (Cell 'a' (packStyle st)))
+       in assertEqual [0xff5555, 0xff5555, 0x00cd00] (map painted [defaultStyle {styleFg = Ansi 1}, defaultStyle {styleFg = Indexed 1}, defaultStyle {styleFg = Ansi 2}])
   , test "the cell after a wide character is marked" $
       assertEqual True (has flagContinuation (paint defaultStyle '\0'))
   ]
@@ -46,5 +56,5 @@ guiTests =
       where
         go _ [] = []
         go r (i : is) = let (r', k) = translate r i in maybe id (:) k (go r' is)
-    paint s c = paintCell (0xaaaaaa, 0x111111) (Cell c (packStyle s))
+    paint s c = paintCell (Defaults 0xaaaaaa 0x111111 mempty) (Cell c (packStyle s))
     has f c = pcFlags c .&. f /= 0

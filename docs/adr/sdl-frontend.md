@@ -28,6 +28,11 @@ features as the terminal.
 - **Pure parts in the library.** `Him.Frontend.Cells` resolves styles into colours and
   flags (reverse, dim, the theme's defaults), and `Him.Frontend.SdlKeys` turns SDL's
   key-down and text events into `Key`s. They have no SDL in them and are tested.
+- **The sixteen colours.** A terminal paints them from its own palette; the GUI has
+  none, so it takes them from the theme's `[palette]` (`red`, `light-red` or
+  `bright-red`, …; a missing bright one is the plain one), else xterm's. The
+  on-board terminal's programs and themes that use the terminal's colours then
+  look like the theme rather than stock xterm.
 - **Keys:** printable characters come from SDL's text events, so every layout and
   AltGr work (a Nordic `@` is AltGr+2); key-down events give keys that type nothing
   and keys held with Ctrl or left Alt. A text event that repeats a key just given is

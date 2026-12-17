@@ -66,7 +66,7 @@ layout ed = case [l | l <- windowLayouts ed, layoutWindow l == edFocus ed] of
 -- reused (see "Him.Render.TextArea").
 render :: Theme -> Maybe Frame -> Editor -> Frame
 render theme prev ed =
-  frame {frameCursor = cursor, frameCursorShape = shape, frameScroll = scroll, frameColors = (themeForeground theme, themeBackground theme), frameImages = images}
+  frame {frameCursor = cursor, frameCursorShape = shape, frameScroll = scroll, frameColors = (themeForeground theme, themeBackground theme), framePalette = themeAnsi theme, frameImages = images}
   where
     (rows, cols) = edSize ed
     focused = layout ed

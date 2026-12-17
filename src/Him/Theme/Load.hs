@@ -15,7 +15,7 @@ import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
 import Him.Embedded (embeddedThemes)
 import Him.Paths (themeDirs)
-import Him.Render.Theme (Theme, defaultTheme, fromScopes)
+import Him.Render.Theme (Theme (..), defaultTheme, fromScopes)
 import Him.Theme
 import System.Directory (doesFileExist)
 import System.FilePath ((</>))
@@ -41,7 +41,7 @@ loadThemeFrom dirs trueColor name = do
         Right tf ->
           let (scopes, warnings) = resolveTheme tf
               scopes' = if trueColor then scopes else Map.map downsample scopes
-           in pure (Right (fromScopes name scopes', warnings))
+           in pure (Right ((fromScopes name scopes') {themeAnsi = ansiPalette tf}, warnings))
     -- The theme and its ancestors, merged. A theme inheriting its own name
     -- (a user's tweak of a Helix theme) gets the next one found.
     chain depth from n
