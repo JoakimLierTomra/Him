@@ -136,8 +136,8 @@ Change a setting for the current session only:
 - `:toggle cursorline` switches a flag, or steps through a choice.
 
 Packages: `packaging/debian/build-deb.sh` builds `.deb`s and `packaging/arch/PKGBUILD`
-Arch packages of `him`, with the grammars and a desktop entry (so launchers
-such as rofi list it); see [packaging/README.md](packaging/README.md).
+Arch packages of `him` and `him-gui`, with the grammars and desktop entries (so
+launchers such as rofi list them); see [packaging/README.md](packaging/README.md).
 
 Debug logging: set the `HIM_LOG` env var.
 

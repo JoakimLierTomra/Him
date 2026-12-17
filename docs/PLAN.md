@@ -109,9 +109,9 @@ there are no numbers, so branches that add decisions do not conflict.
 - [syntax-tree](adr/syntax-tree.md): The editor asks the syntax tree directly: selecting by syntax, text objects, indentation from `indents.scm`
 - [files-changed-on-disk](adr/files-changed-on-disk.md): Files changed on disk are noticed by polling their stamps; `:w` does not overwrite them
 - [ui-layering](adr/ui-layering.md): An editor core, a grid renderer and front ends, kept apart by a test; the terminal is one front end
-- [packaging](adr/packaging.md): `.deb` and Arch packages from shared scripts in `packaging/`, with the grammars in `/usr/lib/him/runtime` and a desktop entry
 - [sdl-frontend](adr/sdl-frontend.md): `him-gui`, an SDL2 + FreeType window in C through the FFI, on its own thread, behind the `gui` build flag
 - [images](adr/images.md): Image files open as read-only documents that describe them; the frame says where they are and him-gui draws them
+- [packaging](adr/packaging.md): `.deb` and Arch packages from shared scripts in `packaging/`, with the grammars in `/usr/lib/him/runtime` and desktop entries
 
 ## 4. Module map
 
@@ -393,10 +393,10 @@ them in the editor.
 ## 8. Where to pick up
 
 *Last updated 2026-12-16.* Everything the user asked for so far is done. The latest
-work: `him-gui` zooms its font (`C-+` / `C--` / `C-0`, `:set gui.font-size`) and shows
+work: packages for Debian/Ubuntu and Arch with the grammars and desktop entries
+([ADR packaging](adr/packaging.md)). Before that: `him-gui` zooms its font (`C-+` / `C--` / `C-0`, `:set gui.font-size`) and shows
 image files ([ADR images](adr/images.md)). Before that: `him-gui`, an SDL front end with the terminal's features ([ADR sdl-frontend](adr/sdl-frontend.md)).
-Before that: packages for Debian/Ubuntu and Arch with the grammars and a desktop entry
-([ADR packaging](adr/packaging.md)). Before that: the UI split towards other front ends ([ADR ui-layering](adr/ui-layering.md):
+Before that: the UI split towards other front ends ([ADR ui-layering](adr/ui-layering.md):
 `Him.Viewport`, `Him.Style`, `Him.Frontend`, the layering test). Before that: selecting and indenting by syntax ([ADR syntax-tree](adr/syntax-tree.md): `A-o` / `A-i` / `A-n` / `A-p`, `m i f`,
 `m n f`, `indents.scm`), files changed on disk ([ADR files-changed-on-disk](adr/files-changed-on-disk.md)), bracketed
 paste, `&`. Before that: Helix's themes built into him, without the GPL ones ([ADR helix-themes](adr/helix-themes.md)), so a new

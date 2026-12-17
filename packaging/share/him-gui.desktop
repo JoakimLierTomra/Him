@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=him (window)
+GenericName=Text Editor
+Comment=Edit text with selections first, in a window
+Exec=him-gui %F
+TryExec=him-gui
+Icon=accessories-text-editor
+Terminal=false
+Categories=Utility;TextEditor;Development;
+Keywords=text;editor;helix;modal;
+MimeType=text/plain;text/x-csrc;text/x-chdr;text/x-c++src;text/x-haskell;text/x-python;text/x-shellscript;text/markdown;application/json;application/toml;image/png;image/jpeg;image/gif;image/bmp;
+StartupNotify=false
+StartupWMClass=him-gui

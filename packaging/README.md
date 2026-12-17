@@ -1,15 +1,16 @@
 # Packaging
 
 Scripts that build him as distribution packages. Each one builds the committed
-`HEAD` (not uncommitted changes) and gives one package:
+`HEAD` (not uncommitted changes) and gives two packages:
 
 - **`him`**: `/usr/bin/him`, the tree-sitter grammars in `/usr/lib/him/runtime/grammars`
   (him loads them from there; `him --grammar` still builds newer ones into
-  `~/.config/him/runtime`), and `him.desktop` (opens him in a terminal), so launchers
-  (rofi, GNOME, KDE) and file managers' "Open with" list it.
+  `~/.config/him/runtime`), and `him.desktop` (opens him in a terminal).
+- **`him-gui`**: `/usr/bin/him-gui` and `him-gui.desktop`, so launchers (rofi, GNOME,
+  KDE) and file managers' "Open with" list it. It depends on `him`.
 
-Building needs stack, git, a C compiler and the network (stack fetches GHC; the
-grammars are fetched from their repositories).
+Building needs stack, git, a C compiler, the network (stack fetches GHC; the
+grammars are fetched from their repositories) and SDL2, FreeType and fontconfig.
 
 | Variable | Meaning |
 |---|---|
@@ -19,12 +20,12 @@ grammars are fetched from their repositories).
 ## Debian and Ubuntu
 
 ```sh
-sudo apt install haskell-stack git gcc
+sudo apt install haskell-stack git gcc libsdl2-dev libfreetype-dev libfontconfig-dev
 packaging/debian/build-deb.sh
-sudo apt install ./packaging/out/him_*.deb
+sudo apt install ./packaging/out/him_*.deb ./packaging/out/him-gui_*.deb
 ```
 
-The `.deb` is made with `dpkg-deb` (no `debian/` source package), in
+The `.deb`s are made with `dpkg-deb` (no `debian/` source package), in
 `packaging/out/`; the build is kept in `packaging/build/` so the next one is faster.
 
 ## Arch Linux
@@ -34,14 +35,14 @@ cd packaging/arch
 makepkg -si
 ```
 
-`PKGBUILD`'s `build()` and `package()` run the shared scripts from the source it
-fetched.
+`PKGBUILD` is a split package (`him`, `him-gui`). Its `build()` and `package()` run
+the shared scripts from the source it fetched.
 
 ## The scripts
 
-- `build.sh SOURCE OUT`: `stack install` into `OUT/bin`, then
+- `build.sh SOURCE OUT`: `stack install --flag him:gui` into `OUT/bin`, then
   `him --grammar fetch` and `build` with `HIM_RUNTIME=OUT/runtime`.
 - `stage.sh SOURCE OUT PACKAGE DESTDIR`: installs one package's files under `/usr`.
-- `share/`: the desktop entry.
+- `share/`: the desktop entries.
 
 See [ADR packaging](../docs/adr/packaging.md) for why it is done this way.

@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Build him_<version>_<arch>.deb from the committed HEAD, into packaging/out/.
+# Build him_<version>_<arch>.deb and him-gui_<version>_<arch>.deb from the
+# committed HEAD, into packaging/out/.
 #
 #   packaging/debian/build-deb.sh
 #
-# Needs stack, git, a C compiler and dpkg-deb. HIM_GRAMMARS chooses the
+# Needs stack, git, a C compiler, dpkg-deb, and the GUI's -dev packages
+# (libsdl2-dev libfreetype-dev libfontconfig-dev). HIM_GRAMMARS chooses the
 # grammars to include (see packaging/build.sh). Install with
-#   sudo apt install ./packaging/out/him_*.deb
+#   sudo apt install ./packaging/out/him_*.deb ./packaging/out/him-gui_*.deb
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -50,6 +52,10 @@ Files: cbits/tree-sitter/*
 Copyright: 2018-2024 Max Brunsfeld and tree-sitter contributors
 License: MIT
 
+Files: cbits/stb/*
+Copyright: Sean Barrett
+License: public-domain or MIT
+
 Files: runtime/queries/*
 Copyright: Helix contributors
 License: MPL-2.0
@@ -88,4 +94,8 @@ package him "$him_depends" "git, gcc" "modal, selection-first text editor
  A Helix-style modal text editor for the terminal, with tree-sitter
  highlighting (grammars included), language servers, a picker, splits
  and plugins."
+package him-gui "him (= $version), libc6, libgmp10, libsdl2-2.0-0, libfreetype6, libfontconfig1" "fonts-dejavu-core" "modal, selection-first text editor (window)
+ him in a window (SDL2 and FreeType), with the terminal editor's
+ features, font zoom and image viewing."
+
 ls -1 "$out"/*.deb

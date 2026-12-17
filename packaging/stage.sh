@@ -3,7 +3,8 @@
 #
 #   packaging/stage.sh SOURCE_DIR OUT_DIR PACKAGE DESTDIR
 #
-# PACKAGE is "him" (the terminal editor, the grammars, him.desktop). Distribution files (copyright,
+# PACKAGE is "him" (the terminal editor, the grammars, him.desktop) or
+# "him-gui" (the window, him-gui.desktop). Distribution files (copyright,
 # licence) are added by the deb script and the PKGBUILD.
 set -euo pipefail
 

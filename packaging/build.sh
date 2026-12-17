@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build him and the tree-sitter grammars for a package.
+# Build him, him-gui and the tree-sitter grammars for a package.
 #
 #   packaging/build.sh SOURCE_DIR OUT_DIR
 #
 # SOURCE_DIR is a him checkout (its .stack-work-pkg is reused between runs).
-# OUT_DIR gets bin/him and runtime/grammars/*.so (with the
+# OUT_DIR gets bin/him, bin/him-gui and runtime/grammars/*.so (with the
 # grammars' sources in runtime/grammars/sources, kept to save fetching again).
 #
 # HIM_GRAMMARS chooses the grammars: "all" (the default), "none", or names
@@ -18,7 +18,7 @@ out=$(cd "$2" && pwd)
 grammars=${HIM_GRAMMARS:-all}
 
 cd "$src"
-stack --work-dir .stack-work-pkg install --local-bin-path "$out/bin"
+stack --work-dir .stack-work-pkg install --flag him:gui --local-bin-path "$out/bin"
 
 case "$grammars" in
   none) names=() ;;

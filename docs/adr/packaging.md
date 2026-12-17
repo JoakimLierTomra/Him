@@ -8,15 +8,16 @@ those, and uninstall them again.
 
 ## Decision
 
-- **One package:** `him` (the terminal editor, the grammars, `him.desktop` with
-  `Terminal=true`).
+- **Two packages:** `him` (the terminal editor, the grammars, `him.desktop` with
+  `Terminal=true`) and `him-gui` (the window and `him-gui.desktop`; depends on `him`),
+  so a terminal-only machine does not need SDL.
 - **Shared scripts** in `packaging/`: `build.sh` builds with stack (in
   `.stack-work-pkg`, apart from development builds) and the grammars with
   `him --grammar` itself, so they get its compiler flags (ADR tree-sitter);
   `stage.sh` lays one package out under `/usr`. `debian/build-deb.sh` and
   `arch/PKGBUILD` add only what their distribution wants (copyright, licence,
   dependencies, compressed docs).
-- **Debian without `debian/`:** the `.deb` is assembled with `dpkg-deb` from a
+- **Debian without `debian/`:** the `.deb`s are assembled with `dpkg-deb` from a
   `git archive` of `HEAD`. A real source package (debhelper, building offline from
   vendored sources) is more work than him needs while it is not in an archive.
   Desktop database updates come from `desktop-file-utils`'s dpkg triggers, so there
@@ -36,5 +37,5 @@ those, and uninstall them again.
   and Arch's official builders do not allow; these are for building your own
   packages, or a personal repository.
 - A grammar that fails to fetch or build is left out rather than failing the build.
-- Not done: an icon of him's own (the desktop entry uses the theme's terminal
-  icon), RPM, and a `.desktop` for personal builds.
+- Not done: an icon of him's own (the desktop entries use the theme's text-editor
+  and terminal icons), RPM, and a `.desktop` for personal builds.
