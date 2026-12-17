@@ -1,6 +1,11 @@
-.PHONY: build run install test bench bench-report watch ghci fmt lint clean
+.PHONY: build run install gui run-gui test bench bench-report watch ghci fmt lint clean
 
 HS_DIRS := src app test
+
+# The SDL him-gui is built with: SDL3 if pkg-config finds it, else SDL2.
+# Override with HIM_SDL=sdl3 or HIM_SDL=sdl2.
+HIM_SDL ?= $(shell pkg-config --exists sdl3 && echo sdl3 || echo sdl2)
+GUI_FLAGS = --flag him:gui $(if $(filter sdl2,$(HIM_SDL)),--flag him:sdl2)
 
 build:
 	stack build
@@ -12,6 +17,15 @@ run:
 # Installs him into stack's local bin (~/.local/bin).
 install:
 	stack install
+
+gui:
+	@case "$(HIM_SDL)" in sdl3|sdl2) ;; *) echo "HIM_SDL must be sdl3 or sdl2, not $(HIM_SDL)"; exit 1 ;; esac
+	@echo "Building him-gui with $(HIM_SDL)"
+	stack build $(GUI_FLAGS)
+
+# Usage: make run-gui ARGS=path/to/file
+run-gui: gui
+	stack exec him-gui -- $(ARGS)
 
 test:
 	stack test

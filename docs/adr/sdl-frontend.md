@@ -36,7 +36,9 @@ features as the terminal.
   (`app-gui/`, `gui/`); without the flag it is not buildable, so `him` never needs
   SDL. `Him.Main.himMainOn` gives it the same command line.
 - **SDL3, or SDL2.** `gui.c` is written for SDL3. With `--flag him:sdl2` it is built
-  with SDL2 (for systems without SDL3, such as Ubuntu 22.04): `cbits/sdl_compat.h`
+  with SDL2 (for systems without SDL3, such as Ubuntu 22.04; Stack cannot pick a flag
+  from what is installed, so `make gui` and `packaging/build.sh` ask pkg-config and
+  pass the flag): `cbits/sdl_compat.h`
   maps SDL3's names to SDL2's, and wraps the calls that differ (`him_create_window`,
   `him_save_bmp`, …). SDL3's key events give the key with Shift applied; `him_key`
   takes it from the scancode without modifiers, so both give `Him.Frontend.SdlKeys`

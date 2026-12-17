@@ -32,8 +32,10 @@ stack install                # build and install the built binary
 `-dev` packages, e.g. `libsdl3-dev libfreetype-dev libfontconfig-dev`):
 
 ```sh
-stack build --flag him:gui                   # also builds him-gui
-stack build --flag him:gui --flag him:sdl2   # with SDL2 (libsdl2-dev), where there is no SDL3
+make gui                                     # builds him-gui with SDL3, or SDL2 if pkg-config finds no SDL3
+make run-gui ARGS=<files>                    # builds and runs it (HIM_SDL=sdl3 or sdl2 to choose)
+stack build --flag him:gui                   # by hand: SDL3
+stack build --flag him:gui --flag him:sdl2   # by hand: SDL2 (libsdl2-dev)
 stack exec him-gui -- <files>
 ```
 
